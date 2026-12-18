@@ -8,7 +8,9 @@ Vite + React + TypeScript on Vercel. Supabase for Google sign-in and Postgres. T
 
 ```
 supabase/
-  migrations/20261218000000_init.sql               `workout` schema: tables, checks, grants, RLS, save_workout() RPC
+  pending/                                         migrations not yet applied to the hosted project
+  completed/                                       migrations already applied (moved here by scripts/migrate.mjs)
+  {pending,completed}/20261218000000_init.sql      `workout` schema: tables, checks, grants, RLS, save_workout() RPC
   tests/database/                                  pgTAP tests (`supabase test db`)
   config.toml                                      Supabase CLI config (local stack, Google auth)
 src/
@@ -16,6 +18,7 @@ src/
   components/ Feed, Calendar, Trends, Composer, WorkoutCard, Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
+scripts/migrate.mjs  applies migrations without `supabase db push` (see Migrations)
 .github/workflows/ci.yml  tests on every push/PR; pushes to master apply migrations to production
 ```
 
@@ -31,20 +34,15 @@ Everything lives in its own Postgres schema, `workout` (nothing in `public`). Th
 
 ## Setup
 
-1. **Supabase project** (the CLI is a dev dependency, so run `npm install` first)
-   ```sh
-   npx supabase link --project-ref <your-ref>
-   npx supabase db push
-   ```
+1. **Supabase project**: `npm install` (the CLI is a dev dependency), set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env` (Supabase → Project Settings → API), then run `npm run db:push`. That one command links the project, logs in first if needed and applies the migrations. Never run `npx supabase db push` here: see [Migrations](#migrations).
 2. **Google sign-in**: follow [Sign-in](#sign-in) below.
-3. **Local dev**
+3. **Local dev**, two options:
    ```sh
-   cp .env.example .env.local   # fill in URL + anon key (Supabase → Project Settings → API)
-   npm install
-   npm run dev
+   npm run dev                          # against the project in .env, with Google sign-in
+   npm run db:start && npm run dev:local  # against a local stack (Docker), with "Dev sign-in (local)"
    ```
 4. **Vercel**: import the repo (framework preset Vite) and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables (Production and Preview), plus `VITE_GOOGLE_CLIENT_ID` (Production only). The build fails if either Supabase variable is missing, so a misconfigured deploy never ships a blank page. `vercel.json` rewrites all paths to the SPA, caches hashed assets for a year and sets basic security headers.
-5. **Expose the `workout` schema**: Supabase → Project Settings → Data API → Exposed schemas, add `workout` (you can remove `public`). Without it every request fails with "The schema must be one of the following". `npx supabase config push` applies the `[api]` section of `config.toml` instead.
+5. **Expose the `workout` schema**: Supabase → Project Settings → Data API → Exposed schemas, add `workout` (you can remove `public`). Without it every request fails with "The schema must be one of the following". Use the dashboard, not `npx supabase config push`: that pushes all of `config.toml`, including the local-only email sign-in (`[auth.email]`), to the hosted project.
 
 ## Sign-in
 
@@ -75,6 +73,9 @@ Setup:
 | Audience or nonce error from Supabase | The client ID in Supabase's Google provider doesn't match `VITE_GOOGLE_CLIENT_ID` (step 2). |
 | Lands on another site with `?code=` | The app URL isn't in Supabase's Redirect URLs (step 5), so Supabase used the Site URL. |
 
+
+**Local dev sign-in.** `npm run dev:local` runs the dev server against the local stack. The login screen then also shows **Dev sign-in (local)**, which signs in with email and password as `dev@workout-diaries.test` and creates that user on first use. The button only appears on the dev server (`import.meta.env.DEV`, so production builds leave it out) and only when `VITE_SUPABASE_URL` is `localhost` or `127.0.0.1`. It is a real Supabase user, so RLS works exactly as in production. `db:reset` deletes the user, and the next click creates it again.
+
 ## Tests
 
 | Suite | Command | Needs |
@@ -86,19 +87,53 @@ Setup:
 | Integration (`src/lib/api.ts` against real Auth + PostgREST + RLS) | `npm run test:integration` | local Supabase |
 | Everything | `npm run test:all` | local Supabase |
 
-Local Supabase needs Docker. `config.toml` reads the Google client from the environment, so set dummies when you don't need Google sign-in locally:
+Local Supabase needs Docker. The Google client in `config.toml` comes from `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` / `_SECRET`; leave them unset unless you want real Google sign-in locally.
 
 ```sh
-SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=local SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=local npm run db:start
+npm run db:start
 npm run test:all
 npm run db:stop
 ```
 
 The integration tests create throwaway email/password users through the local admin API and delete them afterwards. Email sign-in is enabled in the local config for these tests; the app itself only offers Google sign-in.
 
+## Migrations
+
+This app shares its Supabase project with another app, which owns `supabase db push` and the `supabase_migrations` history table. If this repo used `db push`, each app would see the other's migrations as unknown and refuse to push. So this repo has no `supabase/migrations/` folder and keeps its SQL in two folders:
+
+| Folder | Meaning |
+|---|---|
+| `supabase/pending/` | Not yet applied to the hosted project |
+| `supabase/completed/` | Applied. `push` moves each file here after it runs. Never edit these: write a new migration instead |
+
+`scripts/migrate.mjs` runs each file with `supabase db query --remote`. That runs the SQL without touching the history table.
+
+| Task | Command |
+|---|---|
+| See what's pending and what's done | `npm run db:status` |
+| New migration (creates `supabase/pending/<timestamp>_<name>.sql`) | `npm run db:new -- <name>` |
+| Push: links and logs in if needed, shows what's pending, asks, then applies oldest first | `npm run db:push` (`-- --yes` skips the question, `-- --dry-run` only shows) |
+| A pending file was already applied by hand (e.g. in the SQL editor) | `node scripts/migrate.mjs mark-done <file>` |
+| Apply everything to the local stack | `node scripts/migrate.mjs local` (`db:start` and `db:reset` run it) |
+
+**Adding a migration** (for people and agents):
+
+1. `npm run db:new -- add_something`, then write the SQL in the new file. Qualify every name with the `workout` schema and never touch `public` or the other app's objects.
+2. `npm run db:reset` then `npm run test:all` to check it on the local stack.
+3. `npm run db:push`, or push to `master` and let CI do it. Commit the move to `supabase/completed/`.
+
+**How a push works:**
+
+- One command for the first push and every later one. The project ref is `SUPABASE_PROJECT_REF`, or else the `<ref>` in `VITE_SUPABASE_URL` (environment, `.env.local`, `.env`). If `supabase/` isn't linked yet, the script links it, running `supabase login` first in a terminal when needed (CI uses `SUPABASE_ACCESS_TOKEN`). If it's linked to a different project, the script stops.
+- It asks before applying only in an interactive terminal. CI, and agents whose shell has no terminal, go straight through, so an agent should run `-- --dry-run` and show the user the plan first.
+- **First push:** if any of this repo's files were applied earlier with `supabase db push`, the script finds them in `supabase_migrations.schema_migrations` by version and name. It moves them to `completed/` without running them again, then deletes only their rows from the history table so the other app's `db push` works again.
+- Files run one at a time, oldest first. A file is moved to `completed/` only once it has run without errors. On the first failure the script stops: the failing file and every later file stay in `pending/`. The remote runs each file as one query, so a failing file leaves no partial changes, unless the file has its own `begin`/`commit`.
+- If a pending file was already applied some other way, `push` will fail on it (e.g. "schema already exists"). Run `mark-done` on that file, then push again.
+- Locally, each file runs with `psql` inside the database container (`supabase db query` can't run more than one statement against a local database). Applied versions are kept in the local history table, so `local` only runs new files.
+
 ## CI and deploys
 
-`.github/workflows/ci.yml` runs every suite on pushes and pull requests. On pushes to `master` it then runs `supabase db push` against production; add `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_REF` as secrets of a `production` environment. Apply migrations before a frontend that depends on them goes live.
+`.github/workflows/ci.yml` runs every suite on pushes and pull requests. On pushes to `master` it then runs `node scripts/migrate.mjs push` against production. It then commits the files it moved to `supabase/completed/` back to `master` (with `[skip ci]`), so pull after a deploy. Add `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_REF` as secrets of a `production` environment. Apply migrations before a frontend that depends on them goes live.
 
 ## Strava
 

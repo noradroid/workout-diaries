@@ -12,6 +12,8 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     plugins: [react()],
+    // Tests never read .env files, so local real values (Google client, hosted URL) can't change results.
+    envDir: mode === "test" ? false : undefined,
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],

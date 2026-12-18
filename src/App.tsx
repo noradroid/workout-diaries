@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import { completeGoogleSignIn, signInWithGoogle } from "./lib/auth";
+import { completeGoogleSignIn, devSignInEnabled, signInAsDevUser, signInWithGoogle } from "./lib/auth";
 import { deleteWorkout, listWorkouts, saveWorkout } from "./lib/api";
 import type { Workout, WorkoutInput } from "./lib/types";
 import { sortWorkouts, todayStr } from "./lib/format";
@@ -49,6 +49,12 @@ function Login({ initialError = "" }: { initialError?: string }) {
         setErr("");
         try { const e = await signInWithGoogle(); if (e) setErr(e); } catch (e) { setErr((e as Error).message); }
       }}>Continue with Google</button>
+      {devSignInEnabled() && (
+        <button className="btn" onClick={async () => {
+          setErr("");
+          try { const e = await signInAsDevUser(); if (e) setErr(e); } catch (e) { setErr((e as Error).message); }
+        }}>Dev sign-in (local)</button>
+      )}
       {err && <div className="banner err">{err}</div>}
     </div>
   );

@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
     onAuthStateChange: vi.fn(),
     signInWithOAuth: vi.fn(),
     signInWithIdToken: vi.fn(),
+    signInWithPassword: vi.fn(),
+    signUp: vi.fn(),
     signOut: vi.fn(),
   },
   api: {
@@ -95,6 +97,26 @@ describe("sign in", () => {
     const { user } = await setup();
     await user.click(await screen.findByRole("button", { name: "Continue with Google" }));
     expect(await screen.findByText("Provider is not enabled")).toBeInTheDocument();
+  });
+
+  it("dev sign-in signs in as the local dev user, creating it on first use", async () => {
+    h.session = null;
+    h.auth.signInWithPassword.mockResolvedValue({ error: { message: "Invalid login credentials" } });
+    h.auth.signUp.mockResolvedValue({ error: null });
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Dev sign-in (local)" }));
+    const creds = { email: "dev@workout-diaries.test", password: "local-dev-only" };
+    expect(h.auth.signInWithPassword).toHaveBeenCalledWith(creds);
+    expect(h.auth.signUp).toHaveBeenCalledWith(creds);
+  });
+
+  it("dev sign-in is hidden when Supabase is not local", async () => {
+    vi.stubEnv("VITE_SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.co");
+    h.session = null;
+    await setup();
+    expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dev sign-in (local)" })).not.toBeInTheDocument();
+    vi.unstubAllEnvs();
   });
 
   it("signs out", async () => {

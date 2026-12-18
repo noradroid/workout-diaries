@@ -1,5 +1,6 @@
 # Every push and pull request: type-check, unit + interaction tests, build, database tests and
-# integration tests against a local Supabase. Pushes to master then apply new migrations to production.
+# integration tests against a local Supabase. Pushes to master then apply supabase/pending/ to production
+# with scripts/migrate.mjs and commit the files it moves to supabase/completed/.
 name: ci
 
 on:
@@ -27,10 +28,6 @@ jobs:
 
   supabase:
     runs-on: ubuntu-latest
-    env:
-      # config.toml reads these; the tests never sign in with Google.
-      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: ci
-      SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +45,8 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: write
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -59,5 +58,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx supabase link --project-ref "$SUPABASE_PROJECT_REF"
-      - run: npx supabase db push --yes
+      - run: node scripts/migrate.mjs push
+      - name: Commit migrations moved to completed
+        if: ${{ !cancelled() }}
+        run: |
+          git add -A supabase/
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Move applied migrations to supabase/completed [skip ci]"
+          git push

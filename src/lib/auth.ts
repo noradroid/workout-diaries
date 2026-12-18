@@ -13,6 +13,22 @@ const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")
 const rand = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 export const sha256 = async (s: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 
+// Dev sign-in: a fixed email/password user on the local stack, so local work needs no Google client.
+// Only on the dev server (import.meta.env.DEV is false in production builds) and only against a local
+// Supabase URL. The hosted project has email sign-in off, so these credentials work nowhere else.
+export const DEV_USER = { email: "dev@workout-diaries.test", password: "local-dev-only" };
+
+export const devSignInEnabled = () =>
+  import.meta.env.DEV && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(import.meta.env.VITE_SUPABASE_URL ?? "");
+
+/** Signs in as DEV_USER, creating it on first use. Returns an error message, or null. */
+export async function signInAsDevUser(): Promise<string | null> {
+  if (!devSignInEnabled()) return "Dev sign-in only works on the dev server against a local Supabase.";
+  if (!(await supabase.auth.signInWithPassword(DEV_USER)).error) return null;
+  const { error } = await supabase.auth.signUp(DEV_USER);
+  return error ? `Dev sign-in failed: ${error.message}` : null;
+}
+
 export async function signInWithGoogle(): Promise<string | null> {
   const clientId = googleClientId();
   if (!clientId) {
