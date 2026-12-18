@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { parseExerciseLines } from "./parse";
+import { ex } from "../test/fixtures";
+
+describe("parseExerciseLines", () => {
+  it.each([
+    ["3 shoulder press 3kg x 18", ex("Shoulder press", { sets: 3, reps: 18, weightKg: 3 })],
+    ["2 plank 70s", ex("Plank", { sets: 2, durationSec: 70 })],
+    ["1 knee pushup x 10", ex("Knee pushup", { sets: 1, reps: 10 })],
+    ["3 dumbbell swing 2x3kg x 10", ex("Dumbbell swing", { sets: 3, reps: 10, weightKg: 6, note: "2 × 3kg" })],
+    ["bridge (only 1 set)", ex("Bridge", { sets: 1 })],
+    ["- 2 wall sit 2 min", ex("Wall sit", { sets: 2, durationSec: 120 })],
+    ["• deadlift 2.5kg × 12", ex("Deadlift", { reps: 12, weightKg: 2.5 })],
+    ["squat", ex("Squat")],
+    ["3 box jump x 8", ex("Box jump", { sets: 3, reps: 8 })],
+    ["2 side plank x 30 sec", ex("Side plank", { sets: 2, durationSec: 30 })],
+  ])("%j", (line, want) => expect(parseExerciseLines(line)).toEqual([want]));
+
+  it("skips blank and bodyweight-only lines and keeps order", () => {
+    const out = parseExerciseLines("\n  \n3 squat x 10\n(bodyweight)\nBodyweight\n2 plank 60s\n");
+    expect(out.map((e) => e.name)).toEqual(["Squat", "Plank"]);
+  });
+
+  it("drops lines with nothing left for a name", () => {
+    expect(parseExerciseLines("3kg x 10")).toEqual([]);
+  });
+
+  it("handles Windows line endings", () => {
+    expect(parseExerciseLines("3 squat x 10\r\n2 plank 60s").map((e) => e.name)).toEqual(["Squat", "Plank"]);
+  });
+});
