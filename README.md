@@ -11,11 +11,14 @@ supabase/
   pending/                                         migrations not yet applied to the hosted project
   completed/                                       migrations already applied (moved here by scripts/migrate.mjs)
   {pending,completed}/20261218000000_init.sql      `workout` schema: tables, checks, grants, RLS, save_workout() RPC
+  {pending,completed}/20261219000000_activities.sql  workout_activities (mixed types, muscles) replaces workout_exercises
+  seed_dec_2026.sql                                one-off import of the Dec 2026 workouts
   tests/database/                                  pgTAP tests (`supabase test db`)
   config.toml                                      Supabase CLI config (local stack, Google auth)
 src/
-  lib/        api (Supabase calls), types, formatting, paste parser, GPX/TCX parser, trend maths
-  components/ Feed, Calendar, Trends, Composer, WorkoutCard, Charts (hand-rolled SVG)
+  lib/        api (Supabase calls), types, formatting, paste parser, GPX/TCX parser, trend maths,
+              muscles (per-exercise muscle guesses and load), artifactStore (storage for the artifact build)
+  components/ Feed, Calendar, Trends, Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap, Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
 scripts/migrate.mjs  applies migrations without `supabase db push` (see Migrations)
@@ -24,12 +27,20 @@ scripts/migrate.mjs  applies migrations without `supabase db push` (see Migratio
 
 ## Data model
 
-Everything lives in its own Postgres schema, `workout` (nothing in `public`). The client is created with `db: { schema: "workout" }` (`src/lib/supabase.ts`), and `workout` must be in the project's exposed API schemas.
+Everything lives in its own Postgres schema, `workout` (nothing in `public`). The client (`src/lib/supabase.ts`) is built from `@supabase/auth-js` and `@supabase/postgrest-js` with schema `workout`, rather than supabase-js's `createClient`, which would also bundle Realtime, Storage and Functions. `workout` must be in the project's exposed API schemas. supabase-js itself is only a dev dependency, for the integration tests' admin client.
 
-- `workouts`: one row per session. `type`, `time_of_day` and `source` are plain text; allowed values live in `src/lib/types.ts`. Running uses `distance_km` and `time_sec`, pilates uses `pilates_areas`. Deletes are soft (`deleted_at`).
-- `workout_exercises`: resistance exercises, ordered by `sort_order` (0, 1, 2… as listed). `weight_kg` is total load, so 2 × 3kg dumbbells is 6. A `(workout_id, user_id)` foreign key to `workouts (id, user_id)` guarantees an exercise always has the same owner as its workout; `user_id` is kept on the row so RLS needs no join.
-- `save_workout(p jsonb)`: inserts or updates a workout and replaces its exercises in one transaction. Integer fields are rounded, blank exercise names skipped.
-- Check constraints enforce the allowed `type` / `time_of_day` / `source` values, difficulty 1–5 and non-negative numbers. `anon` has no access; `authenticated` gets only the privileges the app uses.
+- `workouts`: one row per session (date, time of day, `duration_sec`, difficulty, title, notes). `time_of_day` and `source` are plain text; allowed values live in `src/lib/types.ts`. Deletes are soft (`deleted_at`).
+- `workout_activities`: what was done, ordered by `sort_order` (0, 1, 2… as listed). Every category shares the same columns:
+
+  | category | name | uses |
+  |---|---|---|
+  | running | Run | `distance_km`, `duration_sec` |
+  | resistance | Shoulder press | `sets`, `reps` (or `duration_sec` for holds), `weight_kg` |
+  | pilates | Pilates | `duration_sec`, `target_areas` |
+
+  So one workout can mix types (a run then some lifts). `weight_kg` is total load, so 2 × 3kg dumbbells is 6. `primary_muscles` / `secondary_muscles` record what an activity trains (a primary muscle counts 1 per set, a secondary one 0.5); empty means "not set", and the app guesses from the name (`src/lib/muscles.ts`). A `(workout_id, user_id)` foreign key to `workouts (id, user_id)` guarantees an activity always has the same owner as its workout; `user_id` is kept on the row so RLS needs no join.
+- `save_workout(p jsonb)`: inserts or updates a workout and replaces its activities in one transaction. Integer fields are rounded, blank activity names skipped.
+- Check constraints enforce the allowed `category` / `time_of_day` / `source` values, difficulty 1–10 and non-negative numbers. `anon` has no access; `authenticated` gets only the privileges the app uses.
 - `source_ref` + a partial unique index stop the same GPX/TCX run being imported twice.
 
 ## Setup
@@ -42,7 +53,8 @@ Everything lives in its own Postgres schema, `workout` (nothing in `public`). Th
    npm run db:start && npm run dev:local  # against a local stack (Docker), with "Dev sign-in (local)"
    ```
 4. **Vercel**: import the repo (framework preset Vite) and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables (Production and Preview), plus `VITE_GOOGLE_CLIENT_ID` (Production only). The build fails if either Supabase variable is missing, so a misconfigured deploy never ships a blank page. `vercel.json` rewrites all paths to the SPA, caches hashed assets for a year and sets basic security headers.
-5. **Expose the `workout` schema**: Supabase → Project Settings → Data API → Exposed schemas, add `workout` (you can remove `public`). Without it every request fails with "The schema must be one of the following". Use the dashboard, not `npx supabase config push`: that pushes all of `config.toml`, including the local-only email sign-in (`[auth.email]`), to the hosted project.
+5. **Import the December workouts** (optional): sign in once, then open `supabase/seed_dec_2026.sql`, set the user id, and run it in the Supabase SQL editor.
+6. **Expose the `workout` schema**: Supabase → Project Settings → Data API → Exposed schemas, add `workout` (you can remove `public`). Without it every request fails with "The schema must be one of the following". Use the dashboard, not `npx supabase config push`: that pushes all of `config.toml`, including the local-only email sign-in (`[auth.email]`), to the hosted project.
 
 ## Sign-in
 
@@ -134,6 +146,10 @@ This app shares its Supabase project with another app, which owns `supabase db p
 ## CI and deploys
 
 `.github/workflows/ci.yml` runs every suite on pushes and pull requests. On pushes to `master` it then runs `node scripts/migrate.mjs push` against production. It then commits the files it moved to `supabase/completed/` back to `master` (with `[skip ci]`), so pull after a deploy. Add `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_REF` as secrets of a `production` environment. Apply migrations before a frontend that depends on them goes live.
+
+## Claude artifact build
+
+`npm run build:artifact` builds the same app in `artifact` mode (`vite build --mode artifact`, see `src/lib/backend.ts`). It stores workouts in the Claude artifact's own database (`src/lib/artifactStore.ts`) instead of Supabase, needs no sign-in or env vars, and uses a relative base path. Output goes to `dist-artifact/`.
 
 ## Strava
 

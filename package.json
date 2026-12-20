@@ -10,6 +10,7 @@
     "dev": "vite",
     "dev:local": "node scripts/dev-local.mjs",
     "build": "tsc -b && vite build",
+    "build:artifact": "tsc -b && vite build --mode artifact",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run",
@@ -26,11 +27,13 @@
     "test:all": "npm run typecheck && npm test && npm run test:db && npm run db:lint && npm run test:integration"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0",
+    "@supabase/auth-js": "^2.120.1",
+    "@supabase/postgrest-js": "^2.120.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

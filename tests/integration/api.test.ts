@@ -2,7 +2,7 @@
 // real Auth sessions, PostgREST, RLS and save_workout().
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import type { WorkoutInput } from "../../src/lib/types";
+import { newActivity, type Activity, type Category, type WorkoutInput } from "../../src/lib/types";
 
 const url = process.env.VITE_SUPABASE_URL!;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -28,10 +28,10 @@ async function signIn(email: string) {
   if (error) throw error;
 }
 
+const act = (category: Category, name: string, p: Partial<Activity> = {}): Activity => ({ ...newActivity(category, name), ...p });
 const base = (p: Partial<WorkoutInput> = {}): WorkoutInput => ({
-  type: "resistance", date: "2026-12-14", timeOfDay: "evening", durationMin: null, difficulty: null,
-  title: "", notes: "", distanceKm: null, timeSec: null, pilatesAreas: [], source: "manual", sourceRef: null,
-  exercises: [], ...p,
+  date: "2026-12-14", timeOfDay: "evening", durationSec: null, difficulty: null,
+  title: "", notes: "", source: "manual", sourceRef: null, activities: [], ...p,
 });
 
 let alice: { id: string; email: string };
@@ -51,53 +51,61 @@ describe("signed out", () => {
   it("cannot read or write", async () => {
     await supabase.auth.signOut();
     await expect(api.listWorkouts()).rejects.toMatchObject({ code: "42501" });
-    await expect(api.saveWorkout(base({ exercises: [{ name: "x", sets: 1, reps: null, durationSec: null, weightKg: null, note: "" }] })))
-      .rejects.toBeTruthy();
+    await expect(api.saveWorkout(base({ activities: [act("resistance", "x", { sets: 1 })] }))).rejects.toBeTruthy();
   });
 });
 
 describe("a signed-in user", () => {
   let liftId = "";
 
-  it("saves and lists a resistance workout with exercises in order", async () => {
+  it("saves and lists a resistance workout with activities in order", async () => {
     await signIn(alice.email);
     liftId = await api.saveWorkout(base({
-      title: "Leg day", difficulty: 8, durationMin: 45,
-      exercises: [
-        { name: "Squat", sets: 3, reps: 12, durationSec: null, weightKg: 6, note: "2 × 3kg" },
-        { name: "Plank", sets: 2, reps: null, durationSec: 70, weightKg: null, note: "" },
+      title: "Leg day", difficulty: 8, durationSec: 2700,
+      activities: [
+        act("resistance", "Squat", { sets: 3, reps: 12, weightKg: 6, note: "2 × 3kg", primaryMuscles: ["Quads", "Glutes"], secondaryMuscles: ["Hamstrings"] }),
+        act("resistance", "Plank", { sets: 2, durationSec: 70 }),
       ],
     }));
     const [w] = await api.listWorkouts();
-    expect(w).toMatchObject({ id: liftId, title: "Leg day", difficulty: 8, durationMin: 45, type: "resistance", date: "2026-12-14" });
-    expect(w.exercises.map((e) => [e.name, e.sets, e.reps, e.durationSec, e.weightKg, e.note])).toEqual([
-      ["Squat", 3, 12, null, 6, "2 × 3kg"], ["Plank", 2, null, 70, null, ""],
+    expect(w).toMatchObject({ id: liftId, title: "Leg day", difficulty: 8, durationSec: 2700, date: "2026-12-14" });
+    expect(w.activities).toEqual([
+      act("resistance", "Squat", { sets: 3, reps: 12, weightKg: 6, note: "2 × 3kg", primaryMuscles: ["Quads", "Glutes"], secondaryMuscles: ["Hamstrings"] }),
+      act("resistance", "Plank", { sets: 2, durationSec: 70 }),
     ]);
   });
 
-  it("edits it: fields update and exercises are replaced", async () => {
-    await api.saveWorkout(base({ id: liftId, title: "Leg day+", exercises: [{ name: "Lunge", sets: 3, reps: 10, durationSec: null, weightKg: 2.5, note: "" }] }));
+  it("edits it: fields update and activities are replaced", async () => {
+    await api.saveWorkout(base({ id: liftId, title: "Leg day+", activities: [act("resistance", "Lunge", { sets: 3, reps: 10, weightKg: 2.5 })] }));
     const [w] = await api.listWorkouts();
     expect(w.title).toBe("Leg day+");
-    expect(w.exercises).toEqual([{ name: "Lunge", sets: 3, reps: 10, durationSec: null, weightKg: 2.5, note: "" }]);
+    expect(w.activities).toEqual([act("resistance", "Lunge", { sets: 3, reps: 10, weightKg: 2.5 })]);
   });
 
-  it("saves runs and pilates, and numbers round-trip exactly", async () => {
-    await api.saveWorkout(base({ type: "running", distanceKm: 5.25, timeSec: 1650, durationMin: 28, source: "gpx", sourceRef: "gpx:2026-12-16T07:00:00.000Z", date: "2026-12-16" }));
-    await api.saveWorkout(base({ type: "pilates", pilatesAreas: ["Core", "Glutes"], durationMin: 30, date: "2026-12-17" }));
+  it("saves runs, pilates and mixed workouts, and numbers round-trip exactly", async () => {
+    await api.saveWorkout(base({ activities: [act("running", "Run", { distanceKm: 5.25, durationSec: 1650 })], durationSec: 1650,
+      source: "gpx", sourceRef: "gpx:2026-12-16T07:00:00.000Z", date: "2026-12-16" }));
+    await api.saveWorkout(base({ date: "2026-12-17", activities: [
+      act("pilates", "Pilates", { durationSec: 1800, targetAreas: ["Core", "Glutes"] }),
+      act("running", "Run", { distanceKm: 2, durationSec: 720 }),
+    ] }));
     const ws = await api.listWorkouts();
     expect(ws.map((w) => w.date)).toEqual(["2026-12-17", "2026-12-16", "2026-12-14"]);
-    expect(ws[1]).toMatchObject({ type: "running", distanceKm: 5.25, timeSec: 1650, source: "gpx" });
-    expect(ws[0]).toMatchObject({ type: "pilates", pilatesAreas: ["Core", "Glutes"] });
+    expect(ws[1]).toMatchObject({ source: "gpx", activities: [{ category: "running", distanceKm: 5.25, durationSec: 1650 }] });
+    expect(ws[0].activities).toMatchObject([
+      { category: "pilates", targetAreas: ["Core", "Glutes"], durationSec: 1800 },
+      { category: "running", distanceKm: 2 },
+    ]);
   });
 
   it("rejects importing the same run twice", async () => {
-    await expect(api.saveWorkout(base({ type: "running", distanceKm: 5, source: "gpx", sourceRef: "gpx:2026-12-16T07:00:00.000Z" })))
+    await expect(api.saveWorkout(base({ activities: [act("running", "Run", { distanceKm: 5 })], source: "gpx", sourceRef: "gpx:2026-12-16T07:00:00.000Z" })))
       .rejects.toMatchObject({ code: "23505" });
   });
 
   it("rejects invalid values", async () => {
-    await expect(api.saveWorkout(base({ type: "running", distanceKm: -2 }))).rejects.toMatchObject({ code: "23514" });
+    await expect(api.saveWorkout(base({ activities: [act("running", "Run", { distanceKm: -2 })] }))).rejects.toMatchObject({ code: "23514" });
+    await expect(api.saveWorkout(base({ activities: [act("yoga" as Category, "Flow")] }))).rejects.toMatchObject({ code: "23514" });
     await expect(api.saveWorkout(base({ difficulty: 11 }))).rejects.toMatchObject({ code: "23514" });
   });
 
@@ -128,7 +136,7 @@ describe("large diaries", () => {
   it("lists more workouts than the API's 1000-row page limit", async () => {
     const heavy = await makeUser("heavy");
     const rows = Array.from({ length: 1205 }, (_, i) => ({
-      user_id: heavy.id, type: "running", date: new Date(Date.UTC(2023, 0, 1) + i * 86400000).toISOString().slice(0, 10), distance_km: 3,
+      user_id: heavy.id, date: new Date(Date.UTC(2023, 0, 1) + i * 86400000).toISOString().slice(0, 10), duration_sec: 1200,
     }));
     const { error } = await admin.from("workouts").insert(rows);
     if (error) throw error;

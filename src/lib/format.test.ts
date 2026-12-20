@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { exKey, fmtDay, fmtDur, fmtNum, fmtPace, num, runPace, setsText, sortWorkouts, weekStart } from "./format";
-import { ex, workout } from "../test/fixtures";
+import { addDays, fmtDay, fmtDur, fmtNum, fmtPace, nameKey, num, pace, relDay, sortWorkouts, summary, todayStr, weekStart } from "./format";
+import { act, ex, runAct, workout } from "../test/fixtures";
 
 describe("fmtDur", () => {
   it.each([
@@ -39,14 +39,14 @@ describe("fmtDay", () => {
   });
 });
 
-describe("exKey", () => {
+describe("nameKey", () => {
   it.each([
     ["Bicep curls", "bicep curl"], ["  bicep   CURL ", "bicep curl"], ["dumbbell-press", "dumbbell press"],
     ["Glass", "glass"], ["Abs", "abs"], ["Lunges", "lunge"],
-  ])("groups %j with %j", (a, b) => expect(exKey(a)).toBe(exKey(b)));
+  ])("groups %j with %j", (a, b) => expect(nameKey(a)).toBe(nameKey(b)));
 });
 
-describe("setsText", () => {
+describe("summary", () => {
   it.each([
     [ex("a", { sets: 3, reps: 12, weightKg: 3 }), "3 × 12 · 3 kg"],
     [ex("a", { sets: 2, durationSec: 60 }), "2 × 60s"],
@@ -55,14 +55,32 @@ describe("setsText", () => {
     [ex("a", { reps: 10 }), "10"],
     [ex("a", { weightKg: 6 }), "6 kg"],
     [ex("a"), ""],
-  ])("%#", (e, want) => expect(setsText(e)).toBe(want));
+    [runAct(5.02, 1800), "5.02 km · 30:00 · 5:59 /km"],
+    [runAct(5, null), "5 km"],
+    [act("pilates", "Pilates", { durationSec: 2700, targetAreas: ["Core"] }), "45:00"],
+  ])("%#", (a, want) => expect(summary(a)).toBe(want));
 });
 
-describe("runPace", () => {
+describe("pace", () => {
   it("is seconds per km, or null without both numbers", () => {
-    expect(runPace(workout({ distanceKm: 5, timeSec: 1500 }))).toBe(300);
-    expect(runPace(workout({ distanceKm: 5, timeSec: null }))).toBeNull();
-    expect(runPace(workout({ distanceKm: 0, timeSec: 100 }))).toBeNull();
+    expect(pace(runAct(5, 1500))).toBe(300);
+    expect(pace(runAct(5, null))).toBeNull();
+    expect(pace(runAct(0, 100))).toBeNull();
+  });
+});
+
+describe("addDays", () => {
+  it.each([
+    ["2026-12-31", 1, "2027-01-01"], ["2026-03-01", -1, "2026-02-28"], ["2026-12-18", 0, "2026-12-18"],
+  ])("addDays(%s, %i) = %s", (d, n, want) => expect(addDays(d, n)).toBe(want));
+});
+
+describe("relDay", () => {
+  it("names today and yesterday, and formats older days", () => {
+    const t = todayStr();
+    expect(relDay(t)).toBe("Today");
+    expect(relDay(addDays(t, -1))).toBe("Yesterday");
+    expect(relDay(addDays(t, -2))).toBe(fmtDay(addDays(t, -2)));
   });
 });
 

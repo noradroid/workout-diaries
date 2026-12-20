@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import type { Session } from "@supabase/auth-js";
 import { supabase } from "./lib/supabase";
 import { completeGoogleSignIn, devSignInEnabled, signInAsDevUser, signInWithGoogle } from "./lib/auth";
+import { BACKEND } from "./lib/backend";
 import { deleteWorkout, listWorkouts, saveWorkout } from "./lib/api";
 import type { Workout, WorkoutInput } from "./lib/types";
 import { sortWorkouts, todayStr } from "./lib/format";
@@ -18,6 +19,10 @@ const viewFromHash = (): View => {
 };
 
 export default function App() {
+  return BACKEND === "artifact" ? <Diary /> : <SupabaseApp />;
+}
+
+function SupabaseApp() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [authErr, setAuthErr] = useState("");
 
@@ -88,7 +93,7 @@ function Diary() {
   const toInput = (w: Workout): WorkoutInput => { const { createdAt: _c, ...rest } = w; return rest; };
   const cardProps = {
     onEdit: (w: Workout) => setDraft(toInput(w)),
-    onRepeat: (w: Workout) => { const { id: _id, ...rest } = toInput(w); setDraft({ ...rest, date: todayStr(), source: "manual", sourceRef: null }); },
+    onRepeat: (w: Workout) => { const { id: _id, ...rest } = toInput(w); setDraft({ ...rest, date: todayStr(), timeOfDay: blankInput().timeOfDay, source: "manual", sourceRef: null }); },
     onDelete: async (w: Workout) => {
       setWorkouts((ws) => ws.filter((x) => x.id !== w.id));
       try { await deleteWorkout(w.id); setToast("Deleted"); } catch (e) { setToast((e as Error).message); reload(); }
@@ -102,7 +107,7 @@ function Diary() {
       <header className="top">
         <div className="top-inner">
           <div className="brand">workout diaries</div>
-          <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          {BACKEND === "supabase" && <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>}
         </div>
         <nav className="tabs">
           {VIEWS.map(([v, l]) => <button key={v} className="tab" aria-selected={view === v} onClick={() => go(v)}>{l}</button>)}
@@ -121,7 +126,7 @@ function Diary() {
         )}
       </main>
 
-      <button className="fab" aria-label="Log a workout" onClick={() => setDraft(blankInput(view === "calendar" ? calSel : todayStr()))}>+</button>
+      <button className="fab" aria-label="Log a workout" onClick={() => setDraft(blankInput(view === "calendar" ? calSel : todayStr()))}><span>+</span>Log workout</button>
 
       {draft && (
         <Composer

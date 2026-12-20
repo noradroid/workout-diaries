@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { METRICS, bucketLabels, deltaText, exerciseIndex, metricsFor, series } from "./trends";
-import { ex, workout } from "../test/fixtures";
+import { METRICS, bucketLabels, deltaText, exerciseIndex, flatActivities, metricsFor, series } from "./trends";
+import { ex, runAct, workout } from "../test/fixtures";
 
 const rows = [
   { date: "2026-12-14", v: 10 }, { date: "2026-12-16", v: 14 },
@@ -32,19 +32,28 @@ describe("bucketLabels", () => {
 
 describe("exerciseIndex", () => {
   const ws = [
-    workout({ date: "2026-12-10", exercises: [ex("Bicep curls", { sets: 3, reps: 12, weightKg: 3 }), ex("Plank", { durationSec: 60 })] }),
-    workout({ date: "2026-12-12", exercises: [ex("bicep curl", { sets: 3, reps: 15 }), ex("Superman")] }),
-    workout({ type: "running", date: "2026-12-13", exercises: [ex("ignored")] }),
+    workout({ date: "2026-12-10", activities: [ex("Bicep curls", { sets: 3, reps: 12, weightKg: 3 }), ex("Plank", { durationSec: 60 })] }),
+    workout({ date: "2026-12-12", activities: [ex("bicep curl", { sets: 3, reps: 15 }), ex("Superman"), runAct(5, 1500)] }),
   ];
   const idx = exerciseIndex(ws);
 
-  it("groups name variants, counts sessions and keeps the latest spelling", () => {
+  it("groups name variants, counts sessions, keeps the latest spelling and skips runs", () => {
     expect(idx.map((e) => [e.name, e.count])).toEqual([["bicep curl", 2], ["Plank", 1], ["Superman", 1]]);
+  });
+  it("keeps the latest entry of each exercise", () => {
+    expect(idx[0]).toMatchObject({ lastDate: "2026-12-12", last: { sets: 3, reps: 15, weightKg: null } });
   });
   it("offers only metrics that have numbers", () => {
     expect(metricsFor(idx[0])).toEqual(["reps", "total", "weight", "volume"]);
     expect(metricsFor(idx[1])).toEqual(["hold"]);
     expect(metricsFor(idx[2])).toEqual([]);
+  });
+});
+
+describe("flatActivities", () => {
+  it("lists every activity with its date, oldest first", () => {
+    const ws = [workout({ date: "2026-12-14", activities: [ex("B")] }), workout({ date: "2026-12-10", activities: [ex("A"), runAct(5, null)] })];
+    expect(flatActivities(ws).map(({ date, a }) => [date, a.name])).toEqual([["2026-12-10", "A"], ["2026-12-10", "Run"], ["2026-12-14", "B"]]);
   });
 });
 

@@ -14,6 +14,9 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// jsdom has no layout, so no scrollIntoView.
+Element.prototype.scrollIntoView ??= function () {};
+
 // jsdom's Blob lacks text(); every supported browser has it.
 if (!Blob.prototype.text) {
   Blob.prototype.text = function (this: Blob) {

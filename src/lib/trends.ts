@@ -1,5 +1,5 @@
-import type { Exercise, Workout } from "./types";
-import { MON, exKey, fmtDay, monthKey, parseYmd, weekStart } from "./format";
+import type { Activity, Workout } from "./types";
+import { MON, fmtDay, monthKey, nameKey, parseYmd, weekStart } from "./format";
 
 export type Grain = "day" | "week" | "month";
 export interface Point { key: string; xl: string; tl: string; y: number }
@@ -30,30 +30,40 @@ export function series(rows: { date: string; v: number }[], g: Grain, agg: Agg):
     .map(([k, p]) => ({ key: k, ...bucketLabels(k, g), y: agg === "sum" ? p.s : agg === "avg" ? p.s / p.n : p.max }));
 }
 
-export interface ExerciseSummary { key: string; name: string; count: number; hasReps: boolean; hasWeight: boolean; hasDur: boolean }
+/** Every activity with its workout date, oldest first. */
+export function flatActivities(workouts: Workout[]) {
+  return workouts
+    .flatMap((w) => w.activities.map((a) => ({ date: w.date, a })))
+    .sort((x, y) => x.date.localeCompare(y.date));
+}
+
+export interface ExerciseSummary {
+  key: string; name: string; count: number;
+  hasReps: boolean; hasWeight: boolean; hasDur: boolean;
+  last: Activity; lastDate: string;
+}
+/** Resistance exercises, most logged first, with the latest entry of each. */
 export function exerciseIndex(workouts: Workout[]): ExerciseSummary[] {
   const idx = new Map<string, ExerciseSummary>();
-  for (const w of [...workouts].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (w.type !== "resistance") continue;
-    for (const e of w.exercises) {
-      const k = exKey(e.name);
-      if (!k) continue;
-      const s = idx.get(k) ?? { key: k, name: e.name, count: 0, hasReps: false, hasWeight: false, hasDur: false };
-      s.name = e.name; s.count++;
-      s.hasReps ||= e.reps != null; s.hasWeight ||= e.weightKg != null; s.hasDur ||= e.durationSec != null;
-      idx.set(k, s);
-    }
+  for (const { date, a } of flatActivities(workouts)) {
+    if (a.category !== "resistance") continue;
+    const k = nameKey(a.name);
+    if (!k) continue;
+    const s = idx.get(k) ?? { key: k, name: a.name, count: 0, hasReps: false, hasWeight: false, hasDur: false, last: a, lastDate: date };
+    s.name = a.name; s.count++; s.last = a; s.lastDate = date;
+    s.hasReps ||= a.reps != null; s.hasWeight ||= a.weightKg != null; s.hasDur ||= a.durationSec != null;
+    idx.set(k, s);
   }
   return [...idx.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export type MetricKey = "reps" | "total" | "weight" | "volume" | "hold";
-export const METRICS: Record<MetricKey, { label: string; short: string; agg: Agg; unit: string; get: (e: Exercise) => number | null; dp: number }> = {
-  reps: { label: "Best reps per set", short: "Reps", agg: "max", unit: " reps", get: (e) => e.reps, dp: 0 },
-  total: { label: "Total reps", short: "Total reps", agg: "sum", unit: " reps", get: (e) => (e.reps != null ? e.reps * (e.sets ?? 1) : null), dp: 0 },
-  weight: { label: "Top weight", short: "Weight", agg: "max", unit: " kg", get: (e) => e.weightKg, dp: 2 },
-  volume: { label: "Volume (sets × reps × kg)", short: "Volume", agg: "sum", unit: " kg", get: (e) => (e.reps != null && e.weightKg != null ? (e.sets ?? 1) * e.reps * e.weightKg : null), dp: 0 },
-  hold: { label: "Longest hold", short: "Hold", agg: "max", unit: "s", get: (e) => e.durationSec, dp: 0 },
+export const METRICS: Record<MetricKey, { label: string; short: string; agg: Agg; unit: string; get: (a: Activity) => number | null; dp: number }> = {
+  reps: { label: "Best reps per set", short: "Reps", agg: "max", unit: " reps", get: (a) => a.reps, dp: 0 },
+  total: { label: "Total reps", short: "Total reps", agg: "sum", unit: " reps", get: (a) => (a.reps != null ? a.reps * (a.sets ?? 1) : null), dp: 0 },
+  weight: { label: "Top weight", short: "Weight", agg: "max", unit: " kg", get: (a) => a.weightKg, dp: 2 },
+  volume: { label: "Volume (sets × reps × kg)", short: "Volume", agg: "sum", unit: " kg", get: (a) => (a.reps != null && a.weightKg != null ? (a.sets ?? 1) * a.reps * a.weightKg : null), dp: 0 },
+  hold: { label: "Longest hold", short: "Hold", agg: "max", unit: "s", get: (a) => a.durationSec, dp: 0 },
 };
 export function metricsFor(s: ExerciseSummary): MetricKey[] {
   return (Object.keys(METRICS) as MetricKey[]).filter((k) =>

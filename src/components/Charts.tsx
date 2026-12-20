@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Point } from "../lib/trends";
-import { TYPE_LABEL, WORKOUT_TYPES, type WorkoutType } from "../lib/types";
+import { CATEGORIES, CATEGORY_LABEL, type Category } from "../lib/types";
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -90,13 +90,13 @@ export function LineChart({ data, fmt, unit, color, invert = false, height = 160
   );
 }
 
-export interface StackBucket { key: string; xl: string; tl: string; v: Partial<Record<WorkoutType, number>> }
-const typeVar = (t: WorkoutType) => `var(--${t})`;
+export interface StackBucket { key: string; xl: string; tl: string; v: Partial<Record<Category, number>> }
+const typeVar = (t: Category) => `var(--${t})`;
 
 export function StackedBars({ buckets }: { buckets: StackBucket[] }) {
   const [ref, W] = useWidth();
   const H = 180, P = { l: 28, r: 8, t: 12, b: 26 };
-  const totals = buckets.map((b) => WORKOUT_TYPES.reduce((s, t) => s + (b.v[t] ?? 0), 0));
+  const totals = buckets.map((b) => CATEGORIES.reduce((s, t) => s + (b.v[t] ?? 0), 0));
   const ticks = niceTicks(0, Math.max(...totals, 1), 3);
   const top = ticks[ticks.length - 1];
   const bw = (W - P.l - P.r) / Math.max(buckets.length, 1);
@@ -116,7 +116,7 @@ export function StackedBars({ buckets }: { buckets: StackBucket[] }) {
           </g>
         ))}
         {buckets.map((b, bi) => {
-          const segs = WORKOUT_TYPES.filter((t) => b.v[t]);
+          const segs = CATEGORIES.filter((t) => b.v[t]);
           let acc = 0;
           return (
             <g key={b.key} opacity={i == null || i === bi ? 1 : 0.55}>
@@ -140,7 +140,7 @@ export function StackedBars({ buckets }: { buckets: StackBucket[] }) {
       <Tip W={W} hover={i != null ? {
         x: cxs[i], y: sy(totals[i]),
         content: <><b>{totals[i]} workout{totals[i] === 1 ? "" : "s"}</b>{buckets[i].tl}<br />
-          {WORKOUT_TYPES.filter((t) => buckets[i].v[t]).map((t) => `${TYPE_LABEL[t]}: ${buckets[i].v[t]}`).join(" · ")}</>,
+          {CATEGORIES.filter((t) => buckets[i].v[t]).map((t) => `${CATEGORY_LABEL[t]}: ${buckets[i].v[t]}`).join(" · ")}</>,
       } : null} />
     </div>
   );

@@ -16,12 +16,16 @@ const h = vi.hoisted(() => {
 vi.mock("./supabase", () => ({ supabase: { from: () => h.query, rpc: h.rpc } }));
 
 import { PAGE_SIZE, deleteWorkout, listWorkouts, saveWorkout } from "./api";
-import { ex, workout } from "../test/fixtures";
+import { act, ex, runAct, workout } from "../test/fixtures";
 
+const actRow = (p: Record<string, unknown> = {}) => ({
+  sort_order: 0, category: "resistance", name: "A", sets: null, reps: null, weight_kg: null, duration_sec: null,
+  distance_km: null, target_areas: null, primary_muscles: null, secondary_muscles: null, note: "", ...p,
+});
 const row = (p: Record<string, unknown> = {}) => ({
-  id: "1", type: "running", date: "2026-12-16", time_of_day: "", duration_min: 30, difficulty: null,
-  title: "", notes: "", distance_km: "5.250", time_sec: 1800, pilates_areas: null, source: "gpx",
-  source_ref: "gpx:x", created_at: "2026-12-16T08:00:00Z", workout_exercises: [], ...p,
+  id: "1", date: "2026-12-16", time_of_day: "", duration_sec: 1800, difficulty: null,
+  title: "", notes: "", source: "gpx", source_ref: "gpx:x", created_at: "2026-12-16T08:00:00Z",
+  workout_activities: [actRow({ category: "running", name: "Run", distance_km: "5.250", duration_sec: 1800 })], ...p,
 });
 
 beforeEach(() => {
@@ -31,22 +35,26 @@ beforeEach(() => {
 });
 
 describe("listWorkouts", () => {
-  it("maps rows: numeric strings to numbers, exercises sorted by sort_order", async () => {
+  it("maps rows: numeric strings to numbers, nulls to empty arrays, activities sorted by sort_order", async () => {
     h.pages.push({ data: [row({
-      type: "resistance", distance_km: null,
-      workout_exercises: [
-        { sort_order: 1, name: "B", sets: 3, reps: 10, duration_sec: null, weight_kg: "3.00", note: "" },
-        { sort_order: 0, name: "A", sets: null, reps: null, duration_sec: 60, weight_kg: null, note: "x" },
+      workout_activities: [
+        actRow({ sort_order: 2, category: "pilates", name: "Pilates", duration_sec: 1200, target_areas: ["Core"] }),
+        actRow({ sort_order: 1, name: "B", sets: 3, reps: 10, weight_kg: "3.00", primary_muscles: ["Biceps"], secondary_muscles: ["Forearms"] }),
+        actRow({ sort_order: 0, name: "A", duration_sec: 60, note: "x" }),
       ],
     })], error: null });
     const [w] = await listWorkouts();
-    expect(w).toMatchObject({ id: "1", type: "resistance", timeOfDay: "", distanceKm: null, pilatesAreas: [], sourceRef: "gpx:x" });
-    expect(w.exercises).toEqual([ex("A", { durationSec: 60, note: "x" }), ex("B", { sets: 3, reps: 10, weightKg: 3 })]);
+    expect(w).toMatchObject({ id: "1", timeOfDay: "", durationSec: 1800, sourceRef: "gpx:x" });
+    expect(w.activities).toEqual([
+      ex("A", { durationSec: 60, note: "x" }),
+      ex("B", { sets: 3, reps: 10, weightKg: 3, primaryMuscles: ["Biceps"], secondaryMuscles: ["Forearms"] }),
+      act("pilates", "Pilates", { durationSec: 1200, targetAreas: ["Core"] }),
+    ]);
   });
 
   it("reads 5.250 as 5.25 km", async () => {
     h.pages.push({ data: [row()], error: null });
-    expect((await listWorkouts())[0].distanceKm).toBe(5.25);
+    expect((await listWorkouts())[0].activities[0]).toEqual(runAct(5.25, 1800));
   });
 
   it("pages past the API row limit", async () => {
@@ -65,15 +73,18 @@ describe("listWorkouts", () => {
 
 describe("saveWorkout", () => {
   it.each([
-    ["running keeps distance/time and drops exercises and areas",
-      workout({ type: "running", distanceKm: 5, timeSec: 1500, pilatesAreas: ["Core"], exercises: [ex("x")] }),
-      { distance_km: 5, time_sec: 1500, pilates_areas: [], exercises: [] }],
-    ["pilates keeps areas only",
-      workout({ type: "pilates", distanceKm: 5, timeSec: 1500, pilatesAreas: ["Core"], exercises: [ex("x")] }),
-      { distance_km: null, time_sec: null, pilates_areas: ["Core"], exercises: [] }],
-    ["resistance trims exercise names and notes",
-      workout({ type: "resistance", distanceKm: 5, exercises: [ex("  Squat ", { sets: 3, note: " deep " })] }),
-      { distance_km: null, pilates_areas: [], exercises: [{ name: "Squat", sets: 3, reps: null, duration_sec: null, weight_kg: null, note: "deep" }] }],
+    ["a mixed workout keeps every activity in order",
+      workout({ durationSec: 2400, activities: [runAct(5, 1500), act("pilates", "Pilates", { durationSec: 900, targetAreas: ["Core"] })] }),
+      { duration_sec: 2400, activities: [
+        { category: "running", name: "Run", distance_km: 5, duration_sec: 1500, target_areas: [] },
+        { category: "pilates", name: "Pilates", duration_sec: 900, target_areas: ["Core"] },
+      ] }],
+    ["trims names, notes and title, and drops blank activities",
+      workout({ title: " Legs ", activities: [ex("  Squat ", { sets: 3, note: " deep ", primaryMuscles: ["Quads"] }), ex("   ")] }),
+      { title: "Legs", activities: [{
+        category: "resistance", name: "Squat", sets: 3, reps: null, weight_kg: null, duration_sec: null, distance_km: null,
+        target_areas: [], primary_muscles: ["Quads"], secondary_muscles: [], note: "deep",
+      }] }],
   ])("%s", async (_name, w, want) => {
     h.rpc.mockResolvedValue({ data: "new-id", error: null });
     const { id: _id, createdAt: _c, ...input } = w;

@@ -1,31 +1,34 @@
 import { supabase } from "./supabase";
-import type { Exercise, Workout, WorkoutInput, WorkoutType, TimeOfDay, Source } from "./types";
+import { BACKEND } from "./backend";
+import * as artifact from "./artifactStore";
+import type { Activity, Category, Source, TimeOfDay, Workout, WorkoutInput } from "./types";
 
-interface ExerciseRow {
+interface ActivityRow {
   sort_order: number;
+  category: string;
   name: string;
   sets: number | null;
   reps: number | null;
-  duration_sec: number | null;
   weight_kg: string | number | null;
+  duration_sec: number | null;
+  distance_km: string | number | null;
+  target_areas: string[] | null;
+  primary_muscles: string[] | null;
+  secondary_muscles: string[] | null;
   note: string;
 }
 interface WorkoutRow {
   id: string;
-  type: string;
   date: string;
   time_of_day: string;
-  duration_min: number | null;
+  duration_sec: number | null;
   difficulty: number | null;
   title: string;
   notes: string;
-  distance_km: string | number | null;
-  time_sec: number | null;
-  pilates_areas: string[];
   source: string;
   source_ref: string | null;
   created_at: string;
-  workout_exercises: ExerciseRow[];
+  workout_activities: ActivityRow[];
 }
 
 const numOrNull = (v: string | number | null) => (v == null ? null : Number(v));
@@ -33,28 +36,29 @@ const numOrNull = (v: string | number | null) => (v == null ? null : Number(v));
 function fromRow(r: WorkoutRow): Workout {
   return {
     id: r.id,
-    type: r.type as WorkoutType,
     date: r.date,
     timeOfDay: (r.time_of_day || "") as TimeOfDay,
-    durationMin: r.duration_min,
+    durationSec: r.duration_sec,
     difficulty: r.difficulty,
     title: r.title,
     notes: r.notes,
-    distanceKm: numOrNull(r.distance_km),
-    timeSec: r.time_sec,
-    pilatesAreas: r.pilates_areas ?? [],
     source: (r.source || "manual") as Source,
     sourceRef: r.source_ref,
     createdAt: r.created_at,
-    exercises: [...(r.workout_exercises ?? [])]
+    activities: [...(r.workout_activities ?? [])]
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map<Exercise>((e) => ({
-        name: e.name,
-        sets: e.sets,
-        reps: e.reps,
-        durationSec: e.duration_sec,
-        weightKg: numOrNull(e.weight_kg),
-        note: e.note,
+      .map<Activity>((a) => ({
+        category: a.category as Category,
+        name: a.name,
+        sets: a.sets,
+        reps: a.reps,
+        weightKg: numOrNull(a.weight_kg),
+        durationSec: a.duration_sec,
+        distanceKm: numOrNull(a.distance_km),
+        targetAreas: a.target_areas ?? [],
+        primaryMuscles: a.primary_muscles ?? [],
+        secondaryMuscles: a.secondary_muscles ?? [],
+        note: a.note,
       })),
   };
 }
@@ -63,11 +67,12 @@ function fromRow(r: WorkoutRow): Workout {
 export const PAGE_SIZE = 1000;
 
 export async function listWorkouts(): Promise<Workout[]> {
+  if (BACKEND === "artifact") return artifact.listWorkouts();
   const rows: WorkoutRow[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("workouts")
-      .select("*, workout_exercises(*)")
+      .select("*, workout_activities(*)")
       .is("deleted_at", null)
       .order("date", { ascending: false })
       .order("id", { ascending: true })
@@ -80,31 +85,32 @@ export async function listWorkouts(): Promise<Workout[]> {
 }
 
 export async function saveWorkout(w: WorkoutInput): Promise<string> {
+  if (BACKEND === "artifact") return artifact.saveWorkout(w);
   const p = {
     id: w.id ?? null,
-    type: w.type,
     date: w.date,
     time_of_day: w.timeOfDay,
-    duration_min: w.durationMin,
+    duration_sec: w.durationSec,
     difficulty: w.difficulty,
-    title: w.title,
-    notes: w.notes,
-    distance_km: w.type === "running" ? w.distanceKm : null,
-    time_sec: w.type === "running" ? w.timeSec : null,
-    pilates_areas: w.type === "pilates" ? w.pilatesAreas : [],
+    title: w.title.trim(),
+    notes: w.notes.trim(),
     source: w.source,
     source_ref: w.sourceRef,
-    exercises:
-      w.type === "resistance"
-        ? w.exercises.map((e) => ({
-            name: e.name.trim(),
-            sets: e.sets,
-            reps: e.reps,
-            duration_sec: e.durationSec,
-            weight_kg: e.weightKg,
-            note: e.note.trim(),
-          }))
-        : [],
+    activities: w.activities
+      .filter((a) => a.name.trim())
+      .map((a) => ({
+        category: a.category,
+        name: a.name.trim(),
+        sets: a.sets,
+        reps: a.reps,
+        weight_kg: a.weightKg,
+        duration_sec: a.durationSec,
+        distance_km: a.distanceKm,
+        target_areas: a.targetAreas,
+        primary_muscles: a.primaryMuscles,
+        secondary_muscles: a.secondaryMuscles,
+        note: a.note.trim(),
+      })),
   };
   const { data, error } = await supabase.rpc("save_workout", { p });
   if (error) throw error;
@@ -112,6 +118,7 @@ export async function saveWorkout(w: WorkoutInput): Promise<string> {
 }
 
 export async function deleteWorkout(id: string): Promise<void> {
+  if (BACKEND === "artifact") return artifact.deleteWorkout(id);
   const { error } = await supabase.from("workouts").update({ deleted_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
 }

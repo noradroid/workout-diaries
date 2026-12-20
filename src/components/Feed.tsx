@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Workout, WorkoutType } from "../lib/types";
-import { TYPE_LABEL, WORKOUT_TYPES } from "../lib/types";
-import { fmtDay, monthKey, parseYmd, todayStr, weekStart, ymd } from "../lib/format";
+import type { Category, Workout } from "../lib/types";
+import { CATEGORIES, CATEGORY_LABEL, categoriesOf } from "../lib/types";
+import { monthKey, parseYmd, relDay, todayStr, weekStart, ymd } from "../lib/format";
 import { WorkoutCard } from "./WorkoutCard";
 
 interface Props {
@@ -10,7 +10,7 @@ interface Props {
 }
 
 export function Feed({ workouts, cardProps }: Props) {
-  const [filter, setFilter] = useState<WorkoutType | "all">("all");
+  const [filter, setFilter] = useState<Category | "all">("all");
   const now = todayStr(), wk = weekStart(now), mo = monthKey(now);
   const thisWeek = workouts.filter((w) => weekStart(w.date) === wk).length;
   const thisMonth = workouts.filter((w) => monthKey(w.date) === mo).length;
@@ -21,7 +21,7 @@ export function Feed({ workouts, cardProps }: Props) {
   if (!weeks.has(ymd(d))) d.setDate(d.getDate() - 7);
   while (weeks.has(ymd(d))) { streak++; d.setDate(d.getDate() - 7); }
 
-  const list = filter === "all" ? workouts : workouts.filter((w) => w.type === filter);
+  const list = filter === "all" ? workouts : workouts.filter((w) => categoriesOf(w).includes(filter));
   const groups: { date: string; items: Workout[] }[] = [];
   for (const w of list) {
     const g = groups[groups.length - 1];
@@ -33,14 +33,14 @@ export function Feed({ workouts, cardProps }: Props) {
       <div className="strip">
         <div className="stat"><b>{thisWeek}</b><small>this week</small></div>
         <div className="stat"><b>{thisMonth}</b><small>this month</small></div>
-        <div className="stat"><b>{streak}</b><small>week streak</small></div>
+        <div className="stat"><b>{streak}</b><small>wk streak</small></div>
         <div className="stat"><b>{workouts.length}</b><small>all time</small></div>
       </div>
       <div className="filters">
-        {(["all", ...WORKOUT_TYPES] as const).map((f) => (
+        {(["all", ...CATEGORIES] as const).map((f) => (
           <button key={f} className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
             {f !== "all" && <span className={`dot ${f}`} />}
-            {f === "all" ? "All" : TYPE_LABEL[f]}
+            {f === "all" ? "All" : CATEGORY_LABEL[f]}
           </button>
         ))}
       </div>
@@ -49,7 +49,7 @@ export function Feed({ workouts, cardProps }: Props) {
       ) : (
         groups.map((g) => (
           <section key={g.date}>
-            <div className="day-head">{g.date === now ? "Today" : fmtDay(g.date)}</div>
+            <div className="day-head">{relDay(g.date)}</div>
             {g.items.map((w) => <WorkoutCard key={w.id} w={w} {...cardProps} />)}
           </section>
         ))

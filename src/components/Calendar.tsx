@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Workout } from "../lib/types";
-import { TYPE_LABEL, WORKOUT_TYPES } from "../lib/types";
+import { CATEGORIES, CATEGORY_LABEL, categoriesOf } from "../lib/types";
 import { MON, TOD_ORDER, fmtDay, pad, todayStr, ymd } from "../lib/format";
 import { WorkoutCard } from "./WorkoutCard";
 
@@ -38,7 +38,7 @@ export function Calendar({ workouts, cardProps, onLogDay, selected, onSelect }: 
         <h2>{MON[mo]} {y}</h2>
         <button className="iconbtn" aria-label="Next month" onClick={() => setMonth(new Date(y, mo + 1, 1))}>›</button>
       </div>
-      <div className="legend">{WORKOUT_TYPES.map((t) => <span key={t}><i className={`dot ${t}`} />{TYPE_LABEL[t]}</span>)}</div>
+      <div className="legend">{CATEGORIES.map((t) => <span key={t}><i className={`dot ${t}`} />{CATEGORY_LABEL[t]}</span>)}</div>
       <div className="cal">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="dow">{d}</div>)}
         {days.map((d) => {
@@ -48,14 +48,14 @@ export function Calendar({ workouts, cardProps, onLogDay, selected, onSelect }: 
               className={`cell${d.getMonth() !== mo ? " out" : ""}${k === now ? " today" : ""}${k === selected ? " sel" : ""}`}
               aria-label={`${fmtDay(k)}, ${ws.length} workouts`}>
               <span className="num">{d.getDate()}</span>
-              <span className="marks">{ws.slice(0, 3).map((w) => <span key={w.id} className={`mark ${w.type}`} />)}</span>
+              <span className="marks">{ws.flatMap((w) => categoriesOf(w).map((c) => <span key={w.id + c} className={`mark ${c}`} />)).slice(0, 3)}</span>
             </button>
           );
         })}
       </div>
       <div className="month-sum">
-        {WORKOUT_TYPES.map((t) => (
-          <div key={t} className="stat"><b>{inMonth.filter((w) => w.type === t).length}</b><small><i className={`dot ${t}`} /> {TYPE_LABEL[t]}</small></div>
+        {CATEGORIES.map((t) => (
+          <div key={t} className="stat"><b>{inMonth.filter((w) => categoriesOf(w).includes(t)).length}</b><small><i className={`dot ${t}`} /> {CATEGORY_LABEL[t]}</small></div>
         ))}
       </div>
       <div className="day-head">{fmtDay(selected)}</div>
