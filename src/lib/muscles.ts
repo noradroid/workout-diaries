@@ -36,23 +36,16 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/dead ?bug|sit ?up|crunch|v up|leg raise|hollow/, ["Abs"], ["Obliques"]],
 ];
 
-const AREA_MUSCLES: Record<string, Muscle[]> = {
-  Core: ["Abs", "Obliques"], Glutes: ["Glutes"], Legs: ["Quads", "Hamstrings", "Adductors"],
-  Arms: ["Biceps", "Triceps"], Back: ["Upper back", "Lower back"], Shoulders: ["Shoulders"],
-  "Full body": ["Abs", "Glutes", "Quads", "Shoulders"], Mobility: [],
-};
-
-/** Best guess from the activity itself: name for exercises, target areas for pilates. */
-export function defaultMuscles(a: Pick<Activity, "category" | "name" | "targetAreas">): MuscleSet {
-  if (a.category === "running") return { primary: ["Quads", "Calves"], secondary: ["Hamstrings", "Glutes"] };
-  if (a.category === "pilates") return { primary: [...new Set(a.targetAreas.flatMap((t) => AREA_MUSCLES[t] ?? []))], secondary: [] };
-  const k = nameKey(a.name);
-  const rule = RULES.find(([re]) => re.test(k));
+/** Best guess from an exercise's name. Only resistance work tracks muscles; runs and pilates have none. */
+export function defaultMuscles(a: Pick<Activity, "category" | "name">): MuscleSet {
+  if (a.category !== "resistance") return { primary: [], secondary: [] };
+  const rule = RULES.find(([re]) => re.test(nameKey(a.name)));
   return rule ? { primary: [...rule[1]], secondary: [...rule[2]] } : { primary: [], secondary: [] };
 }
 
-/** Muscles stored on the activity, or the default guess for older entries saved without any. */
+/** Muscles stored on the activity, or the default guess for entries saved without any. None for runs and pilates. */
 export function musclesOf(a: Activity): MuscleSet {
+  if (a.category !== "resistance") return { primary: [], secondary: [] };
   return a.primaryMuscles.length || a.secondaryMuscles.length
     ? { primary: a.primaryMuscles, secondary: a.secondaryMuscles }
     : defaultMuscles(a);
@@ -61,20 +54,17 @@ export function musclesOf(a: Activity): MuscleSet {
 export interface MuscleLoad { muscle: string; sets: number }
 
 /**
- * Load per muscle for resistance work: each set counts 1 for a primary muscle and 0.5 for a secondary one.
- * An exercise logged without a set count counts as 1 set.
- * Runs and pilates have no sets, so they are listed separately as "also worked".
+ * Sets per muscle over resistance work, most first: each set counts 1 for a primary muscle and 0.5 for a secondary one.
+ * An exercise logged without a set count counts as 1 set. Runs and pilates are ignored.
  */
-export function muscleLoad(activities: Activity[]): { load: MuscleLoad[]; alsoWorked: string[] } {
+export function muscleLoad(activities: Activity[]): MuscleLoad[] {
   const m = new Map<string, number>();
-  const also = new Set<string>();
   for (const a of activities) {
+    if (a.category !== "resistance") continue;
     const ms = musclesOf(a);
-    if (a.category !== "resistance") { [...ms.primary, ...ms.secondary].forEach((x) => also.add(x)); continue; }
     const sets = a.sets ?? 1;
     ms.primary.forEach((x) => m.set(x, (m.get(x) ?? 0) + sets));
     ms.secondary.forEach((x) => m.set(x, (m.get(x) ?? 0) + sets * 0.5));
   }
-  const load = [...m.entries()].map(([muscle, sets]) => ({ muscle, sets })).sort((a, b) => b.sets - a.sets);
-  return { load, alsoWorked: [...also].filter((x) => !m.has(x)) };
+  return [...m.entries()].map(([muscle, sets]) => ({ muscle, sets })).sort((a, b) => b.sets - a.sets);
 }

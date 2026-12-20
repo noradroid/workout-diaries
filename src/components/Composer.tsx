@@ -17,8 +17,10 @@ const withKey = (a: Activity): Row => ({
   ...a, targetAreas: [...a.targetAreas], primaryMuscles: [...a.primaryMuscles], secondaryMuscles: [...a.secondaryMuscles],
   k: `a${++seq}`, custom: a.primaryMuscles.length > 0 || a.secondaryMuscles.length > 0,
 });
-/** What a row trains: hand-picked muscles, or the live suggestion from its name / areas. */
-const rowMuscles = (r: Row): MuscleSet => (r.custom ? { primary: r.primaryMuscles, secondary: r.secondaryMuscles } : defaultMuscles(r));
+/** What a row trains: hand-picked muscles, or the live suggestion from its name. Runs and pilates track none. */
+const rowMuscles = (r: Row): MuscleSet =>
+  r.category !== "resistance" ? { primary: [], secondary: [] }
+  : r.custom ? { primary: r.primaryMuscles, secondary: r.secondaryMuscles } : defaultMuscles(r);
 const toActivity = ({ k: _k, custom: _c, ...a }: Row): Activity => {
   const m = rowMuscles({ ...a, k: "", custom: _c });
   return { ...a, primaryMuscles: m.primary, secondaryMuscles: m.secondary };
@@ -179,7 +181,7 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
             </div>
           </div>
 
-          {rows.some((r) => r.name.trim()) && (
+          {rows.some((r) => r.category === "resistance" && r.name.trim()) && (
             <div className="block panel-lite">
               <div className="lbl">Muscle load</div>
               <MuscleLoadView activities={rows.filter((r) => r.name.trim()).map(toActivity)} />
@@ -325,9 +327,11 @@ function ActivityEditor({ row, exercises, onChange, onRemove }: {
         </>
       )}
 
-      <MusclePicker value={rowMuscles(row)} custom={row.custom}
-        onChange={(m) => onChange({ primaryMuscles: m.primary, secondaryMuscles: m.secondary, custom: true })}
-        onReset={() => onChange({ primaryMuscles: [], secondaryMuscles: [], custom: false })} />
+      {row.category === "resistance" && (
+        <MusclePicker value={rowMuscles(row)} custom={row.custom}
+          onChange={(m) => onChange({ primaryMuscles: m.primary, secondaryMuscles: m.secondary, custom: true })}
+          onReset={() => onChange({ primaryMuscles: [], secondaryMuscles: [], custom: false })} />
+      )}
 
       {noteOpen && (
         <input className="act-note" type="text" placeholder="Note" value={row.note} autoFocus={!row.note}

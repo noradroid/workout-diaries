@@ -14,9 +14,10 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-function niceTicks(min: number, max: number, n = 4) {
+/** minStep: 1 when labels show whole numbers, so no two ticks print the same label. */
+function niceTicks(min: number, max: number, n = 4, minStep = 0) {
   if (min === max) { min -= 1; max += 1; }
-  const step0 = (max - min) / n;
+  const step0 = Math.max((max - min) / n, minStep);
   const mag = 10 ** Math.floor(Math.log10(step0));
   const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= step0)!;
   const out: number[] = [];
@@ -55,7 +56,8 @@ export function LineChart({ data, fmt, unit, color, invert = false, height = 160
 }) {
   const [ref, W] = useWidth();
   const H = height, P = { l: 40, r: 12, t: 16, b: 26 };
-  const ticks = data.length ? niceTicks(Math.min(...data.map((d) => d.y)), Math.max(...data.map((d) => d.y))) : [0, 1];
+  const whole = fmt(0.5) === fmt(0) || fmt(0.5) === fmt(1);
+  const ticks = data.length ? niceTicks(Math.min(...data.map((d) => d.y)), Math.max(...data.map((d) => d.y)), 4, whole ? 1 : 0) : [0, 1];
   const y0 = ticks[0], y1 = ticks[ticks.length - 1];
   const sx = (i: number) => (data.length === 1 ? P.l + (W - P.l - P.r) / 2 : P.l + (i * (W - P.l - P.r)) / (data.length - 1));
   const frac = (v: number) => (v - y0) / (y1 - y0);
@@ -97,7 +99,7 @@ export function StackedBars({ buckets }: { buckets: StackBucket[] }) {
   const [ref, W] = useWidth();
   const H = 180, P = { l: 28, r: 8, t: 12, b: 26 };
   const totals = buckets.map((b) => CATEGORIES.reduce((s, t) => s + (b.v[t] ?? 0), 0));
-  const ticks = niceTicks(0, Math.max(...totals, 1), 3);
+  const ticks = niceTicks(0, Math.max(...totals, 1), 3, 1);
   const top = ticks[ticks.length - 1];
   const bw = (W - P.l - P.r) / Math.max(buckets.length, 1);
   const barW = Math.min(28, bw * 0.62);
@@ -151,7 +153,7 @@ export function DataTable({ data, fmt, unit }: { data: Point[]; fmt: (v: number)
   if (!data.length) return null;
   return (
     <>
-      <button className="link" onClick={() => setOpen(!open)}>{open ? "Hide table" : "Show as table"}</button>
+      <button className="link" onClick={() => setOpen(!open)}>{open ? "Hide data" : "Show data"}</button>
       {open && (
         <table className="tv">
           <thead><tr><th>Period</th><th>Value</th></tr></thead>
@@ -159,5 +161,22 @@ export function DataTable({ data, fmt, unit }: { data: Point[]; fmt: (v: number)
         </table>
       )}
     </>
+  );
+}
+
+/** A tiny trend line with no axes, for lists. invert: lower is better, so the line is flipped. */
+export function Sparkline({ values, color, invert = false, w = 64, h = 22 }: { values: number[]; color: string; invert?: boolean; w?: number; h?: number }) {
+  if (values.length < 2) return <svg width={w} height={h} aria-hidden />;
+  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo;
+  const pts = values.map((v, i) => {
+    const x = 2 + (i * (w - 4)) / (values.length - 1);
+    const f = span ? (v - lo) / span : 0.5;
+    const y = h - 3 - (invert ? 1 - f : f) * (h - 6);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="spark">
+      <polyline points={pts.join(" ")} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
   );
 }

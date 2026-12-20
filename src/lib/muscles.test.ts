@@ -10,8 +10,8 @@ describe("defaultMuscles", () => {
     [ex("Wide squat"), ["Adductors", "Glutes", "Quads"], ["Hamstrings"]],
     [ex("Side plank"), ["Abs", "Obliques"], ["Shoulders"]],
     [ex("Mystery move"), [], []],
-    [runAct(5, 1500), ["Quads", "Calves"], ["Hamstrings", "Glutes"]],
-    [act("pilates", "Pilates", { targetAreas: ["Core", "Glutes"] }), ["Abs", "Obliques", "Glutes"], []],
+    [runAct(5, 1500), [], []],
+    [act("pilates", "Pilates", { targetAreas: ["Core", "Glutes"] }), [], []],
   ])("%#: %o", (a, primary, secondary) => expect(defaultMuscles(a)).toEqual({ primary, secondary }));
 });
 
@@ -20,20 +20,15 @@ describe("musclesOf", () => {
     expect(musclesOf(ex("Bicep curl", { primaryMuscles: ["Forearms"] }))).toEqual({ primary: ["Forearms"], secondary: [] });
     expect(musclesOf(ex("Bicep curl"))).toEqual({ primary: ["Biceps"], secondary: ["Forearms"] });
   });
+
+  it("ignores muscles stored on runs and pilates", () => {
+    expect(musclesOf(runAct(5, 1500, { primaryMuscles: ["Quads"] }))).toEqual({ primary: [], secondary: [] });
+  });
 });
 
 describe("muscleLoad", () => {
-  it("counts sets: 1 per primary muscle, 0.5 per secondary, 1 set when unset", () => {
-    const { load, alsoWorked } = muscleLoad([
-      ex("Bicep curl", { sets: 3 }),
-      ex("Hammer curl"),
-      runAct(5, 1500),
-    ]);
-    expect(load).toEqual([{ muscle: "Biceps", sets: 4 }, { muscle: "Forearms", sets: 2 }]);
-    expect(alsoWorked).toEqual(["Quads", "Calves", "Hamstrings", "Glutes"]);
-  });
-
-  it("leaves out of 'also worked' muscles already loaded by resistance", () => {
-    expect(muscleLoad([ex("Squat", { sets: 2 }), runAct(3, null)]).alsoWorked).toEqual(["Calves"]);
+  it("counts sets: 1 per primary muscle, 0.5 per secondary, 1 set when unset, and skips runs", () => {
+    expect(muscleLoad([ex("Bicep curl", { sets: 3 }), ex("Hammer curl"), runAct(5, 1500, { primaryMuscles: ["Quads"] })]))
+      .toEqual([{ muscle: "Biceps", sets: 4 }, { muscle: "Forearms", sets: 2 }]);
   });
 });

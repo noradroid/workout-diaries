@@ -1,67 +1,85 @@
-import { useEffect, useState } from "react";
-import type { Workout } from "../lib/types";
-import { CATEGORY_LABEL, DIFFICULTY, DIFFICULTY_MAX, categoriesOf } from "../lib/types";
-import { cap, fmtDur, summary } from "../lib/format";
-import { MuscleLoadView } from "./Muscles";
+import type { Activity, Workout } from "../lib/types";
+import { CATEGORY_LABEL, DIFFICULTY, categoriesOf } from "../lib/types";
+import { cap, fmtDur, fmtNum, fmtPace, pace } from "../lib/format";
+import { cardStats, headline, type Stat } from "../lib/summary";
+import { MuscleChips } from "./Muscles";
 
-interface Props {
-  w: Workout;
-  onEdit: (w: Workout) => void;
-  onRepeat: (w: Workout) => void;
-  onDelete: (w: Workout) => void;
+/** "Resistance · Evening · from GPX" */
+export function kicker(w: Workout) {
+  return [categoriesOf(w).map((c) => CATEGORY_LABEL[c]).join(" + "), cap(w.timeOfDay), w.source !== "manual" ? `from ${w.source.toUpperCase()}` : ""]
+    .filter(Boolean).join(" · ");
 }
 
-export function WorkoutCard({ w, onEdit, onRepeat, onDelete }: Props) {
-  const [menu, setMenu] = useState(false);
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 3000);
-    return () => clearTimeout(t);
-  }, [armed]);
+export function StatRow({ stats }: { stats: Stat[] }) {
+  if (!stats.length) return null;
+  return (
+    <div className="bigstats" style={{ ["--n" as string]: stats.length }}>
+      {stats.map((s) => (
+        <div key={s.label}><b>{s.value}{s.unit && <small>{s.unit}</small>}</b><span>{s.label}</span></div>
+      ))}
+    </div>
+  );
+}
 
+/** The two figures shown for an activity in a table row. */
+export function activityCols(a: Activity): [string, string] {
+  if (a.category === "running") {
+    const p = pace(a);
+    return [a.distanceKm != null ? `${fmtNum(a.distanceKm)} km` : a.durationSec != null ? fmtDur(a.durationSec) : "", p ? `${fmtPace(p)} /km` : ""];
+  }
+  if (a.category === "pilates") return [a.durationSec != null ? fmtDur(a.durationSec) : "", a.targetAreas.join(", ")];
+  const r = a.reps != null ? `${a.reps}` : a.durationSec != null ? `${a.durationSec}s` : null;
+  const sets = a.sets != null && r ? `${a.sets} × ${r}` : a.sets != null ? `${a.sets} ${a.sets === 1 ? "set" : "sets"}` : r ?? "";
+  return [sets, a.weightKg != null ? `${fmtNum(a.weightKg)} kg` : ""];
+}
+
+export function ActivityTable({ activities, mixed }: { activities: Activity[]; mixed: boolean }) {
+  return (
+    <table className="acts">
+      <tbody>
+        {activities.map((a, i) => {
+          const [m, r] = activityCols(a);
+          return (
+            <tr key={i}>
+              <th scope="row">
+                {mixed && <span className={`dot ${a.category}`} />}
+                {a.name}
+                {a.note && <span className="nt"> {a.note}</span>}
+              </th>
+              <td>{m}</td>
+              <td className="r">{r || <span className="muted">—</span>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+export function WorkoutCard({ w, onOpen }: { w: Workout; onOpen: (w: Workout) => void }) {
   const cats = categoriesOf(w);
-  const meta = [
-    w.durationSec ? fmtDur(w.durationSec) : "",
-    w.difficulty ? `${w.difficulty}/${DIFFICULTY_MAX} · ${DIFFICULTY[w.difficulty]}` : "",
-    w.source !== "manual" ? `from ${w.source.toUpperCase()}` : "",
-  ].filter(Boolean);
+  const onlyPilates = cats.length === 1 && cats[0] === "pilates";
+  const onlyOneRun = cats.length === 1 && cats[0] === "running" && w.activities.length === 1;
+  const areas = [...new Set(w.activities.flatMap((a) => a.targetAreas))];
 
   return (
-    <article className="card" style={{ ["--stripe" as string]: `var(--${cats[0] ?? "resistance"})` }}>
-      <div className="card-top">
-        <div className="pills">{cats.map((c) => <span key={c} className={`type-pill ${c}`}>{CATEGORY_LABEL[c]}</span>)}</div>
-        <span className="when">{cap(w.timeOfDay)}</span>
-        <button className="more" aria-label="More" aria-expanded={menu} onClick={() => { setMenu(!menu); setArmed(false); }}>⋯</button>
-      </div>
-      {menu && (
-        <div className="menu" onMouseLeave={() => setMenu(false)}>
-          <button onClick={() => { setMenu(false); onEdit(w); }}>Edit</button>
-          <button onClick={() => { setMenu(false); onRepeat(w); }}>Do again today</button>
-          <button className="del" onClick={() => (armed ? (setMenu(false), onDelete(w)) : setArmed(true))}>
-            {armed ? "Tap again to delete" : "Delete"}
-          </button>
+    <article className="card">
+      <div className="card-head">
+        <div>
+          <span className="kick"><span className={`dot ${cats[0] ?? "resistance"}`} />{kicker(w)}</span>
+          <h3 className="hl">
+            <button className="card-open" onClick={() => onOpen(w)}>{headline(w)}</button>
+          </h3>
         </div>
-      )}
-      {w.title && <div className="title">{w.title}</div>}
-
-      <ul className="items" onClick={() => onEdit(w)}>
-        {w.activities.map((a, i) => (
-          <li key={i}>
-            <span className="it-name">
-              {cats.length > 1 && <span className={`dot ${a.category}`} />}
-              {a.name}
-              {a.targetAreas.length > 0 && <span className="nt"> {a.targetAreas.join(", ")}</span>}
-              {a.note && <span className="nt"> {a.note}</span>}
-            </span>
-            <span className="sx">{summary(a)}</span>
-          </li>
-        ))}
-      </ul>
-
-      <MuscleLoadView activities={w.activities} compact />
-      {meta.length > 0 && <div className="meta">{meta.join(" · ")}</div>}
-      {w.notes && <div className="notes">{w.notes}</div>}
+        <svg className="chev" width="20" height="20" viewBox="0 0 20 20" aria-hidden><path d="M8 5l5 5-5 5" /></svg>
+      </div>
+      <StatRow stats={cardStats(w)} />
+      {!onlyPilates && !onlyOneRun && w.activities.length > 0 && <ActivityTable activities={w.activities} mixed={cats.length > 1} />}
+      {onlyPilates && areas.length > 0 && <div className="mchips">{areas.map((a) => <span key={a} className="mc pil">{a}</span>)}</div>}
+      <MuscleChips activities={w.activities} />
+      {w.notes && <p className="notes">{w.notes}</p>}
     </article>
   );
 }
+
+export const effortLabel = (d: number | null) => (d ? `${d}/10 · ${DIFFICULTY[d]}` : "");

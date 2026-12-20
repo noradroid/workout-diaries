@@ -10,12 +10,19 @@ import { Feed } from "./components/Feed";
 import { Calendar } from "./components/Calendar";
 import { Trends } from "./components/Trends";
 import { Composer, blankInput } from "./components/Composer";
+import { Detail } from "./components/Detail";
 
 type View = "diary" | "calendar" | "trends";
-const VIEWS: [View, string][] = [["diary", "Diary"], ["calendar", "Calendar"], ["trends", "Trends"]];
-const viewFromHash = (): View => {
+const VIEWS: [View, string, string][] = [
+  ["diary", "Diary", "M5 6h14M5 12h14M5 18h9"],
+  ["calendar", "Calendar", "M4 10h16M9 3v4M15 3v4M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z"],
+  ["trends", "Trends", "M4 17l5-5 4 3 7-8"],
+];
+/** #calendar, #trends, #w/<id> (a workout's detail), else the diary. */
+const parseHash = (): { view: View; open: string | null } => {
   const h = location.hash.slice(1);
-  return h === "calendar" || h === "trends" ? h : "diary";
+  if (h.startsWith("w/")) return { view: (sessionStorage.getItem("wd-view") as View) || "diary", open: decodeURIComponent(h.slice(2)) };
+  return { view: h === "calendar" || h === "trends" ? h : "diary", open: null };
 };
 
 export default function App() {
@@ -69,10 +76,11 @@ function Diary() {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [view, setView] = useState<View>(viewFromHash);
+  const [route, setRoute] = useState(parseHash);
   const [calSel, setCalSel] = useState(todayStr());
   const [draft, setDraft] = useState<WorkoutInput | null>(null);
   const [toast, setToast] = useState("");
+  const { view, open } = route;
 
   const reload = useCallback(async () => {
     try { setWorkouts(await listWorkouts()); setError(""); }
@@ -82,51 +90,62 @@ function Diary() {
   useEffect(() => { reload(); }, [reload]);
 
   useEffect(() => {
-    const on = () => setView(viewFromHash());
+    const on = () => setRoute(parseHash());
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 2200); return () => clearTimeout(t); }, [toast]);
 
   const sorted = useMemo(() => sortWorkouts(workouts), [workouts]);
+  const detail = open ? sorted.find((w) => w.id === open) : undefined;
+
+  const go = (v: View) => { sessionStorage.setItem("wd-view", v); location.hash = v === "diary" ? "" : v; setRoute({ view: v, open: null }); scrollTo(0, 0); };
+  const openWorkout = (w: Workout) => { sessionStorage.setItem("wd-view", view); location.hash = `w/${encodeURIComponent(w.id)}`; setRoute({ view, open: w.id }); scrollTo(0, 0); };
 
   const toInput = (w: Workout): WorkoutInput => { const { createdAt: _c, ...rest } = w; return rest; };
-  const cardProps = {
-    onEdit: (w: Workout) => setDraft(toInput(w)),
-    onRepeat: (w: Workout) => { const { id: _id, ...rest } = toInput(w); setDraft({ ...rest, date: todayStr(), timeOfDay: blankInput().timeOfDay, source: "manual", sourceRef: null }); },
-    onDelete: async (w: Workout) => {
-      setWorkouts((ws) => ws.filter((x) => x.id !== w.id));
-      try { await deleteWorkout(w.id); setToast("Deleted"); } catch (e) { setToast((e as Error).message); reload(); }
-    },
+  const onRepeat = (w: Workout) => { const { id: _id, ...rest } = toInput(w); setDraft({ ...rest, date: todayStr(), timeOfDay: blankInput().timeOfDay, source: "manual", sourceRef: null }); };
+  const onDelete = async (w: Workout) => {
+    go(view);
+    setWorkouts((ws) => ws.filter((x) => x.id !== w.id));
+    try { await deleteWorkout(w.id); setToast("Deleted"); } catch (e) { setToast((e as Error).message); reload(); }
   };
-
-  const go = (v: View) => { location.hash = v === "diary" ? "" : v; setView(v); scrollTo(0, 0); };
 
   return (
     <div className="app">
       <header className="top">
-        <div className="top-inner">
-          <div className="brand">workout diaries</div>
-          {BACKEND === "supabase" && <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>}
-        </div>
-        <nav className="tabs">
-          {VIEWS.map(([v, l]) => <button key={v} className="tab" aria-selected={view === v} onClick={() => go(v)}>{l}</button>)}
-        </nav>
+        <div className="brand">workout diaries</div>
+        {BACKEND === "supabase" && <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>}
       </header>
 
       {error && <div className="banner err">Couldn't load your diary: {error} <button className="link" onClick={reload}>Retry</button></div>}
 
       <main>
-        {loading ? <div className="empty small">Loading</div> : (
+        {loading ? <div className="empty small">Loading</div> : open ? (
+          detail
+            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} />
+            : <div className="empty"><b>Workout not found</b><button className="btn sm" onClick={() => go(view)}>Back</button></div>
+        ) : (
           <>
-            {view === "diary" && <Feed workouts={sorted} cardProps={cardProps} />}
-            {view === "calendar" && <Calendar workouts={sorted} cardProps={cardProps} selected={calSel} onSelect={setCalSel} onLogDay={(d) => setDraft(blankInput(d))} />}
+            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} />}
+            {view === "calendar" && <Calendar workouts={sorted} onOpen={openWorkout} selected={calSel} onSelect={setCalSel} onLogDay={(d) => setDraft(blankInput(d))} />}
             {view === "trends" && <Trends workouts={sorted} />}
           </>
         )}
       </main>
 
-      <button className="fab" aria-label="Log a workout" onClick={() => setDraft(blankInput(view === "calendar" ? calSel : todayStr()))}><span>+</span>Log workout</button>
+      {!open && (
+        <button className="fab" aria-label="Log a workout" onClick={() => setDraft(blankInput(view === "calendar" ? calSel : todayStr()))}>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><path d="M9 3v12M3 9h12" /></svg>Log workout
+        </button>
+      )}
+
+      <nav className="tabbar" aria-label="Sections">
+        {VIEWS.map(([v, l, d]) => (
+          <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>{l}
+          </button>
+        ))}
+      </nav>
 
       {draft && (
         <Composer
@@ -138,7 +157,7 @@ function Diary() {
             try { for (const w of ws) await saveWorkout(w); } finally { await reload(); }
             setDraft(null); setToast(`Added ${ws.length} run${ws.length === 1 ? "" : "s"}`);
           }}
-          onDelete={async (id) => { await deleteWorkout(id); await reload(); setDraft(null); setToast("Deleted"); }}
+          onDelete={async (id) => { await deleteWorkout(id); await reload(); setDraft(null); go(view); setToast("Deleted"); }}
         />
       )}
       {toast && <div className="toast">{toast}</div>}

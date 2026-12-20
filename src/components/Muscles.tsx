@@ -52,27 +52,14 @@ export function MusclePicker({ value, custom, onChange, onReset }: {
   );
 }
 
-/** Sets per muscle for a list of activities, as bars (full) or one line (compact). */
-export function MuscleLoadView({ activities, compact = false }: { activities: Activity[]; compact?: boolean }) {
-  const { load, alsoWorked } = muscleLoad(activities);
-  if (!load.length && !alsoWorked.length) return null;
-  if (compact) {
-    const top = load.slice(0, 5);
-    return (
-      <div className="load-compact">
-        <BodyMap load={load} alsoWorked={alsoWorked} size="sm" />
-        <div className="load-list">
-          {top.map((l) => <span key={l.muscle}>{l.muscle} <b>{fmtNum(l.sets, 1)}</b></span>)}
-          {load.length > 5 && <span className="muted">+{load.length - 5} more</span>}
-          {!load.length && <span className="muted">Worked: {alsoWorked.join(", ")}</span>}
-        </div>
-      </div>
-    );
-  }
-  const max = load[0]?.sets ?? 1;
+/** Sets per muscle for resistance work: front and back body map, then bars. Nothing when no muscles are loaded. */
+export function MuscleLoadView({ activities, map = true }: { activities: Activity[]; map?: boolean }) {
+  const load = muscleLoad(activities);
+  if (!load.length) return null;
+  const max = load[0].sets;
   return (
     <div className="load">
-      <BodyMap load={load} alsoWorked={alsoWorked} />
+      {map && <BodyMap load={load} />}
       {load.map((l) => (
         <div key={l.muscle} className="hbar">
           <span className="hbar-l">{l.muscle}</span>
@@ -80,8 +67,22 @@ export function MuscleLoadView({ activities, compact = false }: { activities: Ac
           <span className="hbar-n">{fmtNum(l.sets, 1)}</span>
         </div>
       ))}
-      {alsoWorked.length > 0 && <div className="hint">Also worked by runs or pilates: {alsoWorked.join(", ")}</div>}
-      {load.length > 0 && <div className="hint">Sets per muscle: main muscles count each set, secondary ones half.</div>}
+      <div className="hint">Main muscles count each set, secondary ones half.</div>
+    </div>
+  );
+}
+
+/** The top few muscles as chips: solid for the most worked, faded for the rest. */
+export function MuscleChips({ activities, max = 4 }: { activities: Activity[]; max?: number }) {
+  const load = muscleLoad(activities);
+  if (!load.length) return null;
+  const top = load[0].sets;
+  return (
+    <div className="mchips" aria-label="Muscles worked">
+      {load.slice(0, max).map((l) => (
+        <span key={l.muscle} className={`mc${l.sets >= top / 2 ? "" : " faint"}`}>{l.muscle}</span>
+      ))}
+      {load.length > max && <span className="mc more">+{load.length - max}</span>}
     </div>
   );
 }

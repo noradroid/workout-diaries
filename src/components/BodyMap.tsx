@@ -122,16 +122,10 @@ function Figure({ shapes, levels, label }: { shapes: Record<string, Shape[]>; le
   );
 }
 
-/**
- * load: sets per muscle. alsoWorked: muscles trained without a set count (runs, pilates), shown faintly.
- * size "sm" for cards, "md" for panels.
- */
-export function BodyMap({ load, alsoWorked = [], size = "md" }: {
-  load: { muscle: string; sets: number }[]; alsoWorked?: string[]; size?: "sm" | "md";
-}) {
+/** load: sets per muscle. size "sm" for compact spots, "md" for panels. */
+export function BodyMap({ load, size = "md" }: { load: { muscle: string; sets: number }[]; size?: "sm" | "md" }) {
   const max = Math.max(...load.map((l) => l.sets), 0);
   const levels = new Map<string, number>(load.map((l) => [l.muscle, max ? l.sets / max : 0]));
-  for (const m of alsoWorked) if (!levels.has(m)) levels.set(m, 0.05);
   const desc = load.map((l) => `${l.muscle} ${fmtNum(l.sets, 1)} sets`).join(", ") || "No muscle load";
   return (
     <div className={`bodymap ${size}`} title={desc}>
@@ -139,7 +133,7 @@ export function BodyMap({ load, alsoWorked = [], size = "md" }: {
       <Figure shapes={BACK} levels={levels} label={`Back: ${desc}`} />
       {size === "md" && (
         <div className="bm-legend" aria-hidden>
-          <span>Less</span><i /><span>More</span>
+          <span>Fewer sets</span><i /><span>More sets</span>
         </div>
       )}
     </div>

@@ -17,8 +17,10 @@ supabase/
   config.toml                                      Supabase CLI config (local stack, Google auth)
 src/
   lib/        api (Supabase calls), types, formatting, paste parser, GPX/TCX parser, trend maths,
-              muscles (per-exercise muscle guesses and load), artifactStore (storage for the artifact build)
-  components/ Feed, Calendar, Trends, Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap, Charts (hand-rolled SVG)
+              muscles (per-exercise muscle guesses and load, resistance only), summary (headlines, week totals,
+              last time, highlights), artifactStore (storage for the artifact build)
+  components/ Feed, Calendar, Trends, Detail (one workout), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
+              Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
 scripts/migrate.mjs  applies migrations without `supabase db push` (see Migrations)
