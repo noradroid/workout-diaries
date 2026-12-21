@@ -14,6 +14,9 @@ describe("parseExerciseLines", () => {
     ["squat", ex("Squat")],
     ["3 box jump x 8", ex("Box jump", { sets: 3, reps: 8 })],
     ["2 side plank x 30 sec", ex("Side plank", { sets: 2, durationSec: 30 })],
+    ["1 dumbbell shrug 15", ex("Dumbbell shrug", { sets: 1, reps: 15 })],
+    ["3 tricep dips 20", ex("Tricep dips", { sets: 3, reps: 20 })],
+    ["2 plank 70s", ex("Plank", { sets: 2, durationSec: 70 })],
   ])("%j", (line, want) => expect(parseExerciseLines(line)).toEqual([want]));
 
   it("skips blank and bodyweight-only lines and keeps order", () => {

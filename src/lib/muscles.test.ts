@@ -5,10 +5,21 @@ import { act, ex, runAct } from "../test/fixtures";
 describe("defaultMuscles", () => {
   it.each([
     [ex("Bicep curls"), ["Biceps"], ["Forearms"]],
-    [ex("Tricep extension"), ["Triceps"], ["Shoulders"]],
+    [ex("Tricep extension"), ["Triceps"], []],
+    [ex("Tricep dips"), ["Triceps"], ["Chest", "Shoulders"]],
+    [ex("Glute kickback"), ["Glutes"], ["Hamstrings"]],
     [ex("Single leg RDL"), ["Hamstrings", "Glutes"], ["Lower back"]],
-    [ex("Wide squat"), ["Adductors", "Glutes", "Quads"], ["Hamstrings"]],
-    [ex("Side plank"), ["Abs", "Obliques"], ["Shoulders"]],
+    [ex("Wide squat"), ["Quads"], ["Glutes", "Adductors", "Hamstrings"]],
+    [ex("Glute squat"), ["Glutes", "Quads"], ["Hamstrings", "Adductors"]],
+    [ex("Deadlift"), ["Glutes"], ["Hamstrings", "Lower back", "Quads", "Adductors"]],
+    [ex("Copenhagen plank"), ["Adductors"], []],
+    [ex("Side-lying adduction"), ["Adductors"], []],
+    [ex("Side plank"), ["Obliques", "Abs"], ["Shoulders"]],
+    [ex("Hammer curl"), ["Biceps", "Forearms"], []],
+    [ex("Wrist curls"), ["Forearms"], []],
+    [ex("Farmer carry"), ["Forearms"], ["Upper back", "Abs"]],
+    [ex("Side lunge"), ["Quads", "Glutes"], ["Adductors", "Hamstrings"]],
+    [ex("Forward lunge"), ["Quads", "Glutes"], ["Hamstrings", "Calves"]],
     [ex("Mystery move"), [], []],
     [runAct(5, 1500), [], []],
     [act("pilates", "Pilates", { targetAreas: ["Core", "Glutes"] }), [], []],
@@ -29,6 +40,6 @@ describe("musclesOf", () => {
 describe("muscleLoad", () => {
   it("counts sets: 1 per primary muscle, 0.5 per secondary, 1 set when unset, and skips runs", () => {
     expect(muscleLoad([ex("Bicep curl", { sets: 3 }), ex("Hammer curl"), runAct(5, 1500, { primaryMuscles: ["Quads"] })]))
-      .toEqual([{ muscle: "Biceps", sets: 4 }, { muscle: "Forearms", sets: 2 }]);
+      .toEqual([{ muscle: "Biceps", sets: 4 }, { muscle: "Forearms", sets: 2.5 }]);
   });
 });

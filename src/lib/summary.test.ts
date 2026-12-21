@@ -9,7 +9,7 @@ describe("headline", () => {
     [workout({ activities: [runAct(null, 1800)] }), "Run"],
     [workout({ activities: [ex("Shoulder press", { sets: 3 }), ex("Tricep dips", { sets: 3 }), ex("Push-ups", { sets: 3 })] }), "Upper body push"],
     [workout({ activities: [ex("Row", { sets: 3 }), ex("Shoulder press", { sets: 3 }), ex("Push-ups", { sets: 3 })] }), "Upper body"],
-    [workout({ activities: [ex("Squat", { sets: 3 }), ex("Plank", { sets: 5 })] }), "Legs & core"],
+    [workout({ activities: [ex("Squat", { sets: 3 }), ex("Plank", { sets: 5 })] }), "Core & legs"],
     [workout({ activities: [ex("Squat", { sets: 3 }), ex("Row", { sets: 3 }), ex("Shoulder press", { sets: 3 }), ex("Push-ups", { sets: 3 })] }), "Full body"],
     [workout({ activities: [ex("Mystery move")] }), "Strength"],
     [workout({ activities: [act("pilates", "Pilates", { targetAreas: ["Core", "Glutes"] })] }), "Pilates · core & glutes"],

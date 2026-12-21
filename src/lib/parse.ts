@@ -7,6 +7,7 @@ import { cap } from "./format";
  *   2 plank 70s
  *   3 dumbbell swing 2x3kg x 10   -> weight 6kg, note "2 × 3kg"
  *   bridge (only 1 set)
+ *   1 dumbbell shrug 15           -> a bare number at the end is reps
  */
 export function parseExerciseLines(text: string): Activity[] {
   const out: Activity[] = [];
@@ -38,6 +39,10 @@ export function parseExerciseLines(text: string): Activity[] {
 
     const reps = s.match(/[x×]\s*(\d+)\b/i);
     if (reps) { a.reps = +reps[1]; s = s.replace(reps[0], " "); }
+    else if (a.durationSec == null) {
+      const bare = s.match(/\s(\d+)\s*$/);
+      if (bare) { a.reps = +bare[1]; s = s.slice(0, bare.index); }
+    }
 
     a.name = cap(s.replace(/[()]/g, " ").replace(/\s+/g, " ").trim());
     if (a.name) out.push(a);

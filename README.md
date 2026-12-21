@@ -10,8 +10,7 @@ Vite + React + TypeScript on Vercel. Supabase for Google sign-in and Postgres. T
 supabase/
   pending/                                         migrations not yet applied to the hosted project
   completed/                                       migrations already applied (moved here by scripts/migrate.mjs)
-  {pending,completed}/20261218000000_init.sql      `workout` schema: tables, checks, grants, RLS, save_workout() RPC
-  {pending,completed}/20261219000000_activities.sql  workout_activities (mixed types, muscles) replaces workout_exercises
+  {pending,completed}/20261218000000_init.sql      `workout` schema: workouts + workout_activities, checks, grants, RLS, save_workout() RPC
   seed_dec_2026.sql                                one-off import of the Dec 2026 workouts
   tests/database/                                  pgTAP tests (`supabase test db`)
   config.toml                                      Supabase CLI config (local stack, Google auth)

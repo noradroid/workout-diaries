@@ -1,13 +1,15 @@
 import { useState } from "react";
-import type { Category, Workout } from "../lib/types";
+import type { Activity, Category, Workout } from "../lib/types";
 import { CATEGORY_LABEL, categoriesOf } from "../lib/types";
 import { MON, addDays, fmtDay, fmtNum, parseYmd, relDay, todayStr, weekStart } from "../lib/format";
 import { fmtMins, loggedCategories, totals, weekStreak, weekSummary, type Totals } from "../lib/summary";
 import { WorkoutCard } from "./WorkoutCard";
+import { MuscleHints } from "./MuscleHints";
 
 interface Props {
   workouts: Workout[]; // sorted newest first
   onOpen: (w: Workout) => void;
+  onStart: (activities: Activity[]) => void;
 }
 
 /** "14 – 20 Dec", "28 Dec – 3 Jan" */
@@ -80,7 +82,7 @@ function WeekPanel({ workouts }: { workouts: Workout[] }) {
   );
 }
 
-export function Feed({ workouts, onOpen }: Props) {
+export function Feed({ workouts, onOpen, onStart }: Props) {
   const [filter, setFilter] = useState<Category | "all">("all");
   const logged = loggedCategories(workouts);
   const active = filter !== "all" && !logged.includes(filter) ? "all" : filter;
@@ -100,6 +102,7 @@ export function Feed({ workouts, onOpen }: Props) {
   return (
     <>
       {workouts.length > 0 && <WeekPanel workouts={workouts} />}
+      <MuscleHints workouts={workouts} onStart={onStart} />
       {logged.length > 1 && (
         <div className="filters" role="group" aria-label="Filter by type">
           {(["all", ...logged] as const).map((f) => (

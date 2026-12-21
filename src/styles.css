@@ -104,6 +104,17 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 .week-stats em.up { color: #7fd8b8; }
 .week-stats em.down { color: #f3a6a0; }
 .week-foot { font-size: 12px; color: #bdbdbd; margin-top: -6px; }
+/* muscle hints */
+.hints .sub { margin-bottom: 4px; }
+.hint-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.hint-row:first-of-type { border-top: 0; }
+.hint-text { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 14px; }
+.hint-text b { color: var(--resistance-ink); }
+.hint-text span { color: var(--text-3); font-size: 13px; }
+.hints .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.new-tag { font-size: 11px; font-weight: 700; color: var(--text-3); margin-left: 2px; }
+.hints-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.hints-foot .btn { margin-left: auto; }
 .filters { display: flex; gap: 6px; margin-bottom: 4px; overflow-x: auto; padding-bottom: 4px; }
 .wk-group { margin-top: 18px; }
 .wk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px; flex-wrap: wrap; }

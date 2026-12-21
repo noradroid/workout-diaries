@@ -137,6 +137,36 @@ describe("diary", () => {
   it("shows an empty diary", async () => {
     await setup();
     expect(await screen.findByText("Your diary is empty")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Muscles to work on" })).not.toBeInTheDocument();
+  });
+
+  it("hints at muscles not trained lately and starts a workout from a suggestion", async () => {
+    db = [
+      workout({ id: "a", date: "2026-12-17", activities: [ex("Bicep curl", { sets: 3, reps: 12, weightKg: 3 })] }),
+      workout({ id: "b", date: "2026-12-08", activities: [ex("Shoulder press", { sets: 3, reps: 18, weightKg: 3 })] }),
+    ];
+    const { user } = await setup();
+    const hints = await screen.findByRole("region", { name: "Muscles to work on" });
+    expect(within(hints).getByText("Shoulders")).toBeInTheDocument();
+    expect(within(hints).getByText("10 days ago")).toBeInTheDocument();
+    expect(within(hints).queryByText("Biceps")).not.toBeInTheDocument();
+    expect(within(hints).getAllByText("not trained yet")).toHaveLength(2);
+
+    await user.click(within(hints).getByRole("button", { name: /Show all 14/ }));
+    expect(within(hints).getByText("Calves")).toBeInTheDocument();
+
+    await user.click(within(hints).getByRole("button", { name: "+ Shoulder press" }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByDisplayValue("Shoulder press")).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: /^Save/ }));
+    expect(lastSaved().activities).toMatchObject([{ name: "Shoulder press", sets: 3, reps: 18, weightKg: 3 }]);
+  });
+
+  it("does not hint at muscles for someone who only runs", async () => {
+    db = [workout({ id: "r", date: "2026-12-01", activities: [runAct(5, 1500)] })];
+    await setup();
+    await screen.findByRole("region", { name: "This week" });
+    expect(screen.queryByRole("region", { name: "Muscles to work on" })).not.toBeInTheDocument();
   });
 
   it("groups by week, leads cards with a headline and filters by the types logged", async () => {
@@ -202,7 +232,7 @@ describe("diary", () => {
     expect(location.hash).toBe("#w/x");
     expect(screen.getByRole("heading", { level: 1, name: "Leg day" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Muscles worked" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /^Front: Quads 3 sets, Glutes 3 sets/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Front: Quads 3 sets/ })).toBeInTheDocument();
     expect(screen.getByText("Last time, Thu, 10 Dec: 3 × 10 · 8 kg")).toBeInTheDocument();
     expect(screen.getByText("▲ 2 reps")).toBeInTheDocument();
     expect(screen.getByText("Felt strong")).toBeInTheDocument();
@@ -415,7 +445,7 @@ describe("composer", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Edit workout" })).toBeInTheDocument();
     expect(within(dialog).getByLabelText("time hours")).toHaveValue("1");
-    expect(within(dialog).getByLabelText("time minutes")).toHaveValue("2");
+    expect(within(dialog).getByLabelText("time minutes")).toHaveValue("02");
     expect(within(dialog).getByLabelText("time seconds")).toHaveValue("05");
     const title = within(dialog).getByLabelText("Title");
     await user.clear(title);

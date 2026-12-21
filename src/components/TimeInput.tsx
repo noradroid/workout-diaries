@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { num, pad } from "../lib/format";
 
-const split = (s: number | null) =>
-  s ? { h: String(Math.floor(s / 3600) || ""), m: String(Math.floor((s % 3600) / 60)), s: pad(s % 60) } : { h: "", m: "", s: "" };
+/** Minutes are padded once there are hours: 1:05:00, not 1:5:00. */
+const split = (s: number | null) => {
+  if (!s) return { h: "", m: "", s: "" };
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return { h: h ? String(h) : "", m: h ? pad(m) : String(m), s: pad(s % 60) };
+};
 const total = (p: { h: string; m: string; s: string }) => (num(p.h) ?? 0) * 3600 + (num(p.m) ?? 0) * 60 + (num(p.s) ?? 0);
 
 /** h : m : s entry, stored as seconds. `placeholderSec` shows a suggested value when empty. */

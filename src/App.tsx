@@ -126,7 +126,7 @@ function Diary() {
             : <div className="empty"><b>Workout not found</b><button className="btn sm" onClick={() => go(view)}>Back</button></div>
         ) : (
           <>
-            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} />}
+            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onStart={(activities) => setDraft({ ...blankInput(), activities })} />}
             {view === "calendar" && <Calendar workouts={sorted} onOpen={openWorkout} selected={calSel} onSelect={setCalSel} onLogDay={(d) => setDraft(blankInput(d))} />}
             {view === "trends" && <Trends workouts={sorted} />}
           </>

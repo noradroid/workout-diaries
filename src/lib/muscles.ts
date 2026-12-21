@@ -11,27 +11,49 @@ export type Muscle = (typeof MUSCLES)[number];
 export interface MuscleSet { primary: string[]; secondary: string[] }
 
 // First match wins, so more specific patterns come first. Matched against nameKey (lower case, singular).
+// Cross-checked (Dec 2026) against free-exercise-db and wger's exercise data, with ExRx.net as the tiebreaker
+// where those disagreed. "Main" = ExRx target / dataset primary; "secondary" = synergists. Notes mark judgment calls.
 const RULES: [RegExp, Muscle[], Muscle[]][] = [
-  [/tricep|skull ?crusher|dip\b|kickback/, ["Triceps"], ["Shoulders"]],
+  // arms
+  [/glute kickback/, ["Glutes"], ["Hamstrings"]],
+  [/tricep.*dip|bench dip|\bdip\b/, ["Triceps"], ["Chest", "Shoulders"]],
+  [/tricep|skull ?crusher|kickback/, ["Triceps"], []],
+  [/hammer curl/, ["Biceps", "Forearms"], []], // ExRx: brachioradialis (forearm) target, biceps synergist; datasets say biceps
+  [/wrist curl/, ["Forearms"], []],
+  [/farmer/, ["Forearms"], ["Upper back", "Abs"]],
   [/curl/, ["Biceps"], ["Forearms"]],
-  [/arnold|shoulder press|overhead press|military press|\bpunch/, ["Shoulders"], ["Triceps"]],
-  [/lateral raise|front raise|rear delt|face pull/, ["Shoulders"], ["Upper back"]],
-  [/\by hold|\by raise|reverse fly/, ["Upper back", "Shoulders"], []],
+  // shoulders
+  [/arnold|shoulder press|overhead press|military press/, ["Shoulders"], ["Triceps"]],
+  [/\bpunch/, ["Shoulders"], ["Triceps"]],
+  [/lateral raise|front raise/, ["Shoulders"], ["Upper back"]],
+  [/reverse fly|rear delt|face pull/, ["Shoulders", "Upper back"], []],
+  [/\by hold|\by raise/, ["Upper back", "Shoulders"], []],
   [/shrug/, ["Upper back"], ["Forearms"]],
+  // back
   [/pull ?up|chin ?up|pulldown|lat /, ["Lats"], ["Biceps", "Upper back"]],
-  [/\brow\b/, ["Lats", "Upper back"], ["Biceps", "Forearms"]],
-  [/push ?up|bench|chest press|fly\b|flye/, ["Chest"], ["Triceps", "Shoulders"]],
-  [/single leg rdl|\brdl\b|romanian|good morning/, ["Hamstrings", "Glutes"], ["Lower back"]],
-  [/deadlift/, ["Hamstrings", "Glutes", "Lower back"], ["Upper back", "Forearms"]],
+  [/renegade/, ["Lats", "Upper back"], ["Biceps", "Abs", "Shoulders"]],
+  [/\brow\b/, ["Lats", "Upper back"], ["Biceps", "Shoulders"]],
+  // chest
+  [/\bfly\b|flye/, ["Chest"], ["Shoulders"]],
+  [/push ?up|bench|chest press|floor press/, ["Chest"], ["Triceps", "Shoulders"]],
+  // hips and legs
+  [/single leg rdl|\brdl\b|romanian|stiff ?leg|good morning/, ["Hamstrings", "Glutes"], ["Lower back"]],
+  [/deadlift/, ["Glutes"], ["Hamstrings", "Lower back", "Quads", "Adductors"]], // ExRx: glutes target
   [/swing/, ["Glutes", "Hamstrings"], ["Lower back", "Shoulders"]],
-  [/wide squat|sumo/, ["Adductors", "Glutes", "Quads"], ["Hamstrings"]],
-  [/squat|leg press/, ["Quads", "Glutes"], ["Hamstrings", "Adductors"]],
-  [/lunge|split squat|step ?up/, ["Quads", "Glutes"], ["Hamstrings", "Calves"]],
-  [/bridge|hip thrust|glute/, ["Glutes"], ["Hamstrings"]],
+  [/adduction|copenhagen|groiner/, ["Adductors"], []],
+  [/glute squat/, ["Glutes", "Quads"], ["Hamstrings", "Adductors"]], // not in the sources: the name says glute-focused
+  [/wide squat|sumo|plie/, ["Quads"], ["Glutes", "Adductors", "Hamstrings"]], // wide stance adds adductor work, still a synergist
+  [/squat|leg press/, ["Quads"], ["Glutes", "Adductors", "Hamstrings"]],
+  [/side lunge|lateral lunge|cossack/, ["Quads", "Glutes"], ["Adductors", "Hamstrings"]],
+  [/lunge|split squat/, ["Quads", "Glutes"], ["Hamstrings", "Calves"]], // ExRx lists the lunge under both quads and glutes
+  [/step ?up/, ["Quads"], ["Glutes", "Hamstrings", "Calves"]],
+  [/bridge|hip thrust/, ["Glutes"], ["Hamstrings"]],
   [/calf|calve/, ["Calves"], []],
-  [/superman|back extension|hyperextension/, ["Lower back"], ["Glutes"]],
-  [/bird ?dog/, ["Lower back", "Abs"], ["Glutes"]],
-  [/spiderman|mountain climber|side plank|russian twist|oblique/, ["Abs", "Obliques"], ["Shoulders"]],
+  [/superman|back extension|hyperextension/, ["Lower back"], ["Glutes", "Hamstrings"]],
+  [/bird ?dog/, ["Abs", "Lower back"], ["Glutes", "Shoulders"]],
+  [/russian twist/, ["Abs", "Obliques"], []],
+  [/side plank|oblique/, ["Obliques", "Abs"], ["Shoulders"]],
+  [/spiderman|mountain climber/, ["Abs", "Obliques"], ["Shoulders", "Chest"]],
   [/plank/, ["Abs"], ["Obliques", "Shoulders"]],
   [/dead ?bug|sit ?up|crunch|v up|leg raise|hollow/, ["Abs"], ["Obliques"]],
 ];
