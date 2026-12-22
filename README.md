@@ -11,7 +11,7 @@ supabase/
   pending/                                         migrations not yet applied to the hosted project
   completed/                                       migrations already applied (moved here by scripts/migrate.mjs)
   {pending,completed}/20261218000000_init.sql      `workout` schema: workouts + workout_activities, checks, grants, RLS, save_workout() RPC
-  seed_dec_2026.sql                                one-off import of the Dec 2026 workouts
+  seed_workouts.sql                                one-off import of the Nov–Dec 2026 workouts
   tests/database/                                  pgTAP tests (`supabase test db`)
   config.toml                                      Supabase CLI config (local stack, Google auth)
 src/
@@ -54,7 +54,7 @@ Everything lives in its own Postgres schema, `workout` (nothing in `public`). Th
    npm run db:start && npm run dev:local  # against a local stack (Docker), with "Dev sign-in (local)"
    ```
 4. **Vercel**: import the repo (framework preset Vite) and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables (Production and Preview), plus `VITE_GOOGLE_CLIENT_ID` (Production only). The build fails if either Supabase variable is missing, so a misconfigured deploy never ships a blank page. `vercel.json` rewrites all paths to the SPA, caches hashed assets for a year and sets basic security headers.
-5. **Import the December workouts** (optional): sign in once, then open `supabase/seed_dec_2026.sql`, set the user id, and run it in the Supabase SQL editor.
+5. **Import the November and December workouts** (optional): sign in once, then open `supabase/seed_workouts.sql`, set the user id, and run it in the Supabase SQL editor.
 6. **Expose the `workout` schema**: Supabase → Project Settings → Data API → Exposed schemas, add `workout` (you can remove `public`). Without it every request fails with "The schema must be one of the following". Use the dashboard, not `npx supabase config push`: that pushes all of `config.toml`, including the local-only email sign-in (`[auth.email]`), to the hosted project.
 
 ## Sign-in

@@ -1,4 +1,4 @@
--- One-off import of the December 2026 workouts.
+-- One-off import of the November and December 2026 workouts.
 -- Run in the Supabase SQL editor AFTER signing in to the app once. Replace the user id below.
 do $$
 declare
@@ -7,7 +7,35 @@ declare
 begin
   uid := '30f79c71-9cdc-463f-8e05-5189d59da3d1';
 
-  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-03', 'evening', '', 1665, null, '', 'manual', 'seed-2026-12-03-run') returning id into wid;
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-02', 'evening', '', null, null, '', 'manual', 'seed-2026-11-02-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 8.4, 4080, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-10', 'evening', '', null, null, '', 'manual', 'seed-2026-11-10-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 6, 2855, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-12', 'evening', '', null, null, '', 'manual', 'seed-2026-11-12-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 9, 4470, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-17', 'evening', '', null, null, '', 'manual', 'seed-2026-11-17-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 5, 2545, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-22', 'evening', '', null, null, '', 'manual', 'seed-2026-11-22-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 10, 4720, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-25', 'evening', '', null, null, '', 'manual', 'seed-2026-11-25-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 6, 2735, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-11-29', 'evening', '', null, null, '', 'manual', 'seed-2026-11-29-run') returning id into wid;
+  insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
+    (wid, uid, 0, 'running', 'Run', 7.2, 3555, '');
+
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-03', 'evening', '', null, null, '', 'manual', 'seed-2026-12-03-run') returning id into wid;
   insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
     (wid, uid, 0, 'running', 'Run', 3.6, 1665, '');
 
@@ -21,7 +49,7 @@ begin
     (wid, uid, 5, 'resistance', 'Knee pushup', null, null, null, null, 'bodyweight'),
     (wid, uid, 6, 'resistance', 'Wall pushup', null, null, null, null, 'bodyweight');
 
-  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-06', 'evening', '', 4970, null, '', 'manual', 'seed-2026-12-06-run') returning id into wid;
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-06', 'evening', '', null, null, '', 'manual', 'seed-2026-12-06-run') returning id into wid;
   insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
     (wid, uid, 0, 'running', 'Run', 10.8, 4970, '');
 
@@ -44,7 +72,7 @@ begin
     (wid, uid, 2, 'resistance', 'Bicep curl', 3, 12, null, 3, ''),
     (wid, uid, 3, 'resistance', 'Lateral raise', 3, 10, null, 3, '');
 
-  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-10', 'evening', '', 3645, null, '', 'manual', 'seed-2026-12-10-run') returning id into wid;
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-10', 'evening', '', null, null, '', 'manual', 'seed-2026-12-10-run') returning id into wid;
   insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
     (wid, uid, 0, 'running', 'Run', 7.2, 3645, '');
 
@@ -61,7 +89,7 @@ begin
     (wid, uid, 8, 'resistance', 'Knee pushup', 1, 10, null, null, ''),
     (wid, uid, 9, 'resistance', 'Calf raise', 2, 10, null, 3, '');
 
-  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-13', 'morning', '', 4980, 8, '', 'manual', 'seed-2026-12-13-run') returning id into wid;
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-13', 'morning', '', null, 8, '', 'manual', 'seed-2026-12-13-run') returning id into wid;
   insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
     (wid, uid, 0, 'running', 'Run', 10.2, 4960, '');
 
@@ -78,7 +106,7 @@ begin
     (wid, uid, 8, 'resistance', 'Lateral raise', 3, 10, null, 3, ''),
     (wid, uid, 9, 'resistance', 'Shoulder press', 3, 18, null, 3, '');
 
-  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-16', 'evening', '', 3900, 6, '', 'manual', 'seed-2026-12-16-run') returning id into wid;
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-16', 'evening', '', null, 6, '', 'manual', 'seed-2026-12-16-run') returning id into wid;
   insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
     (wid, uid, 0, 'running', 'Run', 8.4, 3900, '');
 
@@ -112,7 +140,7 @@ begin
     (wid, uid, 9, 'resistance', 'Tricep dips', 3, 20, null, null, ''),
     (wid, uid, 10, 'resistance', 'Superman', 1, 30, null, null, '');
 
-  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-21', 'evening', '', 4020, null, '', 'manual', 'seed-2026-12-21-run') returning id into wid;
+  insert into workout.workouts (user_id, date, time_of_day, title, duration_sec, difficulty, notes, source, source_ref) values (uid, '2026-12-21', 'evening', '', null, null, '', 'manual', 'seed-2026-12-21-run') returning id into wid;
   insert into workout.workout_activities (workout_id, user_id, sort_order, category, name, distance_km, duration_sec, note) values
     (wid, uid, 0, 'running', 'Run', 8.4, 4025, '');
 
