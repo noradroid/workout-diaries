@@ -69,7 +69,6 @@ header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: c
 .chip[aria-pressed="true"], .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .chip.accent { border-style: dashed; color: var(--text); }
 .chips.mb { margin-bottom: 10px; }
-.chips.num .chip { min-width: 36px; justify-content: center; }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 .dot.running, .mark.running { background: var(--running); }
 .dot.resistance, .mark.resistance { background: var(--resistance); }
@@ -357,3 +356,58 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 .bm-legend { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: var(--text-3); }
 .bm-legend i { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--bm-idle), var(--resistance)); }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+
+/* muscle hints */
+.hints h3 { margin-bottom: 8px; }
+.hint-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.hint-row:first-of-type { border-top: 0; padding-top: 2px; }
+.hint-text { font-size: 14px; margin-bottom: 6px; }
+.hint-text b { color: var(--resistance); }
+.new-tag { font-size: 11px; font-weight: 700; color: var(--text-3); margin-left: 4px; }
+.chip[aria-pressed="true"] .new-tag { color: inherit; }
+.hints-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.hints-foot .btn { margin-left: auto; }
+.hints .chip.sm { min-height: 34px; padding: 5px 11px; font-size: 13px; }
+
+/* difficulty 1 to 10 */
+.rpe { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.rpe button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; min-height: 44px; font-weight: 700; font-size: 15px; color: var(--text-2); padding: 0; }
+.rpe button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* muscle load: tap a muscle */
+.hbar-btn { width: 100%; border: 0; background: transparent; padding: 4px 6px; margin: 0 -6px; border-radius: 8px; text-align: left; font: inherit; color: inherit; min-height: 32px; box-sizing: content-box; }
+.hbar-btn:hover, .hbar-btn.on { background: var(--surface-2); }
+.mfocus { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 8px; }
+.mfocus-head { display: flex; justify-content: space-between; align-items: center; }
+.mfocus-head .link { padding: 4px 0; }
+.mfocus-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.mfocus-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.mfocus-list li:first-child { border-top: 0; }
+.mfocus-list small { display: block; color: var(--text-3); font-size: 12px; }
+.mfocus-list .sx { color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mfocus-sub { margin: 10px 0 6px; }
+.bodymap .bm-muscle[style*="pointer"]:hover { filter: brightness(.92); }
+
+/* next workout */
+.next { border-color: color-mix(in srgb, var(--resistance) 45%, var(--line)); }
+.next-list { list-style: none; margin: 4px 0 6px; padding: 0; }
+.next-list li { padding: 2px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.next-row { display: flex; align-items: center; gap: 4px; }
+.next-hit { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 0; background: transparent; padding: 8px 6px; margin-left: -6px; border-radius: 8px; text-align: left; min-height: 44px; }
+.next-hit:hover, .next-hit[aria-expanded="true"] { background: var(--surface-2); }
+.next-edit { padding: 4px 0 10px; }
+.next-list li:first-child { border-top: 0; }
+.next-list .it-name .dot { align-self: center; }
+.next-list .sx { color: var(--text-2); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* add to next workout */
+.queue-btn { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 5px 11px; min-height: 32px; font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
+.queue-btn:hover:not(:disabled) { border-color: var(--text-3); color: var(--text); }
+.queue-btn.on { border-color: transparent; background: color-mix(in srgb, var(--resistance) 14%, transparent); color: var(--resistance); cursor: default; }
+.dx .queue-btn { align-self: flex-start; margin-top: 4px; }
+
+/* edit workout as text */
+.lbl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lbl-row .link { padding: 0 0 8px; font-size: 13px; }
+.text-edit { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.paste.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.5; min-height: 220px; }

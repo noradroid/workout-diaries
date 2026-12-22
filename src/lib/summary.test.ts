@@ -28,7 +28,7 @@ describe("activeSec", () => {
 describe("cardStats", () => {
   it("shows time, pace and effort for a run", () => {
     expect(cardStats(workout({ difficulty: 6, activities: [runAct(5, 1500)] }))).toEqual([
-      { value: "25:00", label: "time" }, { value: "5:00", label: "min / km" }, { value: "6", unit: "/10", label: "challenging" },
+      { value: "25:00", label: "time" }, { value: "5:00", label: "min / km" }, { value: "6", unit: "/10", label: "moderate" },
     ]);
   });
   it("shows duration, sets with volume and effort for lifting", () => {

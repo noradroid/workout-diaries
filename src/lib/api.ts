@@ -122,3 +122,5 @@ export async function deleteWorkout(id: string): Promise<void> {
   const { error } = await supabase.from("workouts").update({ deleted_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
 }
+
+export * from "./planApi";

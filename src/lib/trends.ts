@@ -57,17 +57,20 @@ export function exerciseIndex(workouts: Workout[]): ExerciseSummary[] {
   return [...idx.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-export type MetricKey = "reps" | "total" | "weight" | "volume" | "hold";
+export type MetricKey = "volume" | "total" | "time" | "weight" | "reps" | "hold";
+// Order matters: the first one an exercise has is its default chart. Volume first, matching the
+// "vs last time" comparison: weighted → sets × reps × kg, bodyweight → total reps, holds → total time.
 export const METRICS: Record<MetricKey, { label: string; short: string; agg: Agg; unit: string; get: (a: Activity) => number | null; dp: number }> = {
-  reps: { label: "Best reps per set", short: "Reps", agg: "max", unit: " reps", get: (a) => a.reps, dp: 0 },
-  total: { label: "Total reps", short: "Total reps", agg: "sum", unit: " reps", get: (a) => (a.reps != null ? a.reps * (a.sets ?? 1) : null), dp: 0 },
-  weight: { label: "Top weight", short: "Weight", agg: "max", unit: " kg", get: (a) => a.weightKg, dp: 2 },
   volume: { label: "Volume (sets × reps × kg)", short: "Volume", agg: "sum", unit: " kg", get: (a) => (a.reps != null && a.weightKg != null ? (a.sets ?? 1) * a.reps * a.weightKg : null), dp: 0 },
+  total: { label: "Total reps (sets × reps)", short: "Total reps", agg: "sum", unit: " reps", get: (a) => (a.reps != null ? a.reps * (a.sets ?? 1) : null), dp: 0 },
+  time: { label: "Total time (sets × seconds)", short: "Total time", agg: "sum", unit: "s", get: (a) => (a.durationSec != null ? a.durationSec * (a.sets ?? 1) : null), dp: 0 },
+  weight: { label: "Top weight", short: "Weight", agg: "max", unit: " kg", get: (a) => a.weightKg, dp: 2 },
+  reps: { label: "Best reps per set", short: "Reps", agg: "max", unit: " reps", get: (a) => a.reps, dp: 0 },
   hold: { label: "Longest hold", short: "Hold", agg: "max", unit: "s", get: (a) => a.durationSec, dp: 0 },
 };
 export function metricsFor(s: ExerciseSummary): MetricKey[] {
   return (Object.keys(METRICS) as MetricKey[]).filter((k) =>
-    k === "reps" || k === "total" ? s.hasReps : k === "weight" ? s.hasWeight : k === "volume" ? s.hasWeight && s.hasReps : s.hasDur,
+    k === "volume" ? s.hasWeight && s.hasReps : k === "total" || k === "reps" ? s.hasReps : k === "weight" ? s.hasWeight : s.hasDur,
   );
 }
 

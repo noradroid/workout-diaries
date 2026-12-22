@@ -39,8 +39,9 @@ const OUTLINE = smooth([...HALF, ...mirrorPts(HALF).reverse().slice(1)]);
 // Shapes nearly tile the figure with small gaps, splitting large muscles into their visible heads.
 // Several shapes can belong to one muscle group; they all take that group's shade.
 const FRONT: Record<string, Shape[]> = {
-  "Upper back": [{ p: [[53, 41], [54, 47], [47, 51], [42, 50.5], [47, 46.5]] }], // trapezius slope beside the neck
-  Shoulders: [{ p: [[41.5, 51.5], [45.5, 53], [44.5, 61], [39, 69], [31.5, 71.5], [27, 64], [30.5, 56]] }],
+  Traps: [{ p: [[53, 41], [54, 47], [47, 51], [42, 50.5], [47, 46.5]] }], // trapezius slope beside the neck
+  "Front delts": [{ p: [[40, 51.8], [45.5, 53], [44.5, 61], [39.5, 68.5], [34, 70.5], [35.8, 60]] }],
+  "Side delts": [{ p: [[38.2, 52], [34.2, 60], [32.4, 70.8], [29, 69], [27, 63.5], [30.5, 55.5]] }],
   Chest: [{ p: [[47.5, 52.5], [59, 52], [59, 69], [52.5, 74], [46, 70.5], [45.5, 61]] }],
   Biceps: [{ p: [[30.5, 73.5], [35, 77.5], [34, 91], [30.5, 97], [26, 93], [25.8, 81]] }],
   Forearms: [
@@ -54,6 +55,7 @@ const FRONT: Record<string, Shape[]> = {
     { p: [[52.5, 106], [59, 106], [59, 124], [56, 128.5], [53, 119]] },
   ],
   Obliques: [{ p: [[43, 74], [50.5, 76.5], [50.5, 104], [48, 117], [42, 112], [40.5, 92]] }],
+  "Hip flexors": [{ p: [[44.5, 117.5], [50.6, 119], [53.2, 127.5], [49.2, 128], [44.8, 123.5]] }], // front of the hip, above the quads
   Quads: [
     { p: [[38.6, 124], [45.5, 128.5], [46.5, 150], [45, 172], [41, 170], [37.8, 147]] },
     { p: [[47.5, 129], [53, 136], [53.5, 160], [51, 177], [47, 173], [48.3, 150]] },
@@ -67,15 +69,19 @@ const FRONT: Record<string, Shape[]> = {
 };
 
 const BACK: Record<string, Shape[]> = {
-  "Upper back": [{ c: [[60, 40], [54, 44.5], [44, 50], [49.5, 56], [56, 68], [58.5, 78], [60, 84]] }],
-  Shoulders: [{ p: [[40.5, 52], [43.8, 55.5], [42.3, 62], [38, 69], [31.5, 71.5], [27, 64], [30.5, 56.5]] }],
-  Lats: [{ p: [[46, 60], [51, 64.5], [55, 76], [56.3, 90], [55, 98], [48, 102.5], [42, 94], [40.2, 80], [42.3, 68]] }],
+  // Traps: the diamond from the neck to mid-back; the rhomboids sit between it and the shoulder blades.
+  Traps: [{ c: [[60, 40], [54, 44.5], [44, 50], [50, 53.5], [56, 57.5], [57.2, 66], [57.8, 77], [60, 85]] }],
+  Rhomboids: [{ p: [[50.6, 58.5], [54.6, 60], [55.6, 66.5], [55.3, 74], [52.2, 71.5], [49.9, 64.5]] }],
+  "Rear delts": [{ p: [[40, 52.2], [43.8, 55.5], [42.3, 62], [38.2, 68.5], [34, 70.5], [35.8, 60]] }],
+  "Side delts": [{ p: [[38.2, 52], [34.2, 60], [32.4, 70.8], [29, 69], [27, 63.5], [30.5, 55.5]] }],
+  Lats: [{ p: [[45.6, 61.5], [48.8, 67.5], [55, 76], [56.3, 90], [55, 98], [48, 102.5], [42, 94], [40.2, 80], [42.3, 68]] }],
   Triceps: [{ p: [[30.5, 73.5], [35, 77.5], [34, 91], [30.5, 97], [26, 93], [25.8, 81]] }],
   Forearms: [
     { p: [[24.5, 99.5], [28.2, 99], [26.5, 113], [22.5, 125], [20.8, 113]] },
     { p: [[29.5, 99.5], [32, 99.5], [29.5, 116], [25.5, 128], [24, 124], [27, 112]] },
   ],
   "Lower back": [{ c: [[60, 88], [57.5, 90], [56.8, 100], [57.2, 112], [60, 116]] }],
+  "Glute med": [{ p: [[40.2, 107.5], [47, 105.5], [52.5, 110.5], [48, 115], [40.5, 116]] }], // upper outer hip, above glute max
   Glutes: [{ p: [[41, 118.5], [52, 116.5], [59.2, 124], [59, 138], [52, 144], [42, 142], [38.2, 132]] }],
   Hamstrings: [
     { p: [[38.6, 147], [46.8, 146.5], [47.5, 168], [45, 177], [41, 172], [38.4, 160]] },
@@ -87,8 +93,8 @@ const BACK: Record<string, Shape[]> = {
   ],
 };
 
-function shapeEl(s: Shape, key: string, fill: string, opacity: number): ReactNode[] {
-  const common = { fill, fillOpacity: opacity, className: "bm-muscle" };
+function shapeEl(s: Shape, key: string, fill: string, opacity: number, extra: Record<string, unknown> = {}): ReactNode[] {
+  const common = { fill, fillOpacity: opacity, className: "bm-muscle", ...extra };
   if ("c" in s) return [<path key={key} d={smooth([...s.c, ...mirrorPts(s.c).reverse().slice(1, -1)])} {...common} />];
   const one = (mirror: boolean): ReactNode => {
     if ("e" in s) {
@@ -101,7 +107,9 @@ function shapeEl(s: Shape, key: string, fill: string, opacity: number): ReactNod
   return [one(false), one(true)];
 }
 
-function Figure({ shapes, levels, label }: { shapes: Record<string, Shape[]>; levels: Map<string, number>; label: string }) {
+function Figure({ shapes, levels, label, selected, onSelect }: {
+  shapes: Record<string, Shape[]>; levels: Map<string, number>; label: string; selected?: string | null; onSelect?: (m: string) => void;
+}) {
   const clipId = `bm-clip-${useId().replace(/:/g, "")}`;
   return (
     <svg viewBox="0 0 120 250" className="bm-fig" role="img" aria-label={label}>
@@ -113,7 +121,11 @@ function Figure({ shapes, levels, label }: { shapes: Record<string, Shape[]>; le
           const lv = levels.get(muscle) ?? 0;
           const fill = lv > 0 ? "var(--resistance)" : "var(--bm-idle)";
           const op = lv > 0 ? 0.3 + 0.7 * lv : 1;
-          return list.flatMap((s, i) => shapeEl(s, `${muscle}${i}`, fill, op));
+          const extra = onSelect ? {
+            onClick: () => onSelect(muscle), style: { cursor: "pointer" },
+            stroke: selected === muscle ? "var(--text)" : "none", strokeWidth: selected === muscle ? 1.4 : 0,
+          } : {};
+          return list.flatMap((s, i) => shapeEl(s, `${muscle}${i}`, fill, op, extra));
         })}
       </g>
       <path d={OUTLINE} className="bm-edge" />
@@ -122,15 +134,22 @@ function Figure({ shapes, levels, label }: { shapes: Record<string, Shape[]>; le
   );
 }
 
-/** load: sets per muscle. size "sm" for compact spots, "md" for panels. */
-export function BodyMap({ load, size = "md" }: { load: { muscle: string; sets: number }[]; size?: "sm" | "md" }) {
+/**
+ * load: sets per muscle. alsoWorked: muscles trained without a set count (runs, pilates), shown faintly.
+ * size "sm" for cards, "md" for panels.
+ */
+export function BodyMap({ load, alsoWorked = [], size = "md", selected, onSelect }: {
+  load: { muscle: string; sets: number }[]; alsoWorked?: string[]; size?: "sm" | "md";
+  selected?: string | null; onSelect?: (muscle: string) => void; // when given, muscles can be tapped
+}) {
   const max = Math.max(...load.map((l) => l.sets), 0);
   const levels = new Map<string, number>(load.map((l) => [l.muscle, max ? l.sets / max : 0]));
+  for (const m of alsoWorked) if (!levels.has(m)) levels.set(m, 0.05);
   const desc = load.map((l) => `${l.muscle} ${fmtNum(l.sets, 1)} sets`).join(", ") || "No muscle load";
   return (
     <div className={`bodymap ${size}`} title={desc}>
-      <Figure shapes={FRONT} levels={levels} label={`Front: ${desc}`} />
-      <Figure shapes={BACK} levels={levels} label={`Back: ${desc}`} />
+      <Figure shapes={FRONT} levels={levels} label={`Front: ${desc}`} selected={selected} onSelect={onSelect} />
+      <Figure shapes={BACK} levels={levels} label={`Back: ${desc}`} selected={selected} onSelect={onSelect} />
       {size === "md" && (
         <div className="bm-legend" aria-hidden>
           <span>Fewer sets</span><i /><span>More sets</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseExerciseLines } from "./parse";
-import { ex } from "../test/fixtures";
+import { formatWorkoutText, parseExerciseLines, parseWorkoutText } from "./parse";
+import { ex, runAct } from "../test/fixtures";
 
 describe("parseExerciseLines", () => {
   it.each([
@@ -30,5 +30,33 @@ describe("parseExerciseLines", () => {
 
   it("handles Windows line endings", () => {
     expect(parseExerciseLines("3 squat x 10\r\n2 plank 60s").map((e) => e.name)).toEqual(["Squat", "Plank"]);
+  });
+});
+
+describe("workout text", () => {
+  const acts = [
+    ex("Shoulder press", { sets: 3, reps: 18, weightKg: 3, primaryMuscles: ["Side delts"] }),
+    ex("Dumbbell swing", { sets: 3, reps: 10, weightKg: 6, note: "2 × 3kg" }),
+    ex("Plank", { sets: 2, durationSec: 70 }),
+    ex("Weighted hold", { sets: 2, durationSec: 30, weightKg: 5 }),
+    runAct(5, 1500),
+  ];
+
+  it("writes a date line and one line per exercise, leaving out runs", () => {
+    expect(formatWorkoutText("2026-12-20", "evening", acts)).toBe(
+      "20 Dec evening\n- 3 shoulder press 3kg x 18\n- 3 dumbbell swing 2x3kg x 10\n- 2 plank 70s\n- 2 weighted hold 5kg x 30s",
+    );
+  });
+
+  it("reads its own text back without losing names, notes or muscle picks", () => {
+    const text = formatWorkoutText("2026-12-20", "evening", acts);
+    expect(parseWorkoutText(text, "2026-12-01", acts)).toEqual({ date: "2026-12-20", timeOfDay: "evening", activities: acts.slice(0, 4) });
+  });
+
+  it("takes an optional date line and keeps edits", () => {
+    expect(parseWorkoutText("5th Dec morning\n- 4 plank 80s", "2026-12-20", acts)).toEqual({
+      date: "2026-12-05", timeOfDay: "morning", activities: [ex("Plank", { sets: 4, durationSec: 80 })],
+    });
+    expect(parseWorkoutText("3 squat x 10", "2026-12-20", [])).toEqual({ date: undefined, timeOfDay: undefined, activities: [ex("Squat", { sets: 3, reps: 10 })] });
   });
 });

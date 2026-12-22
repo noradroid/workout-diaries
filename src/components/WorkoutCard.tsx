@@ -1,5 +1,5 @@
 import type { Activity, Workout } from "../lib/types";
-import { CATEGORY_LABEL, DIFFICULTY, categoriesOf } from "../lib/types";
+import { CATEGORY_LABEL, categoriesOf, difficultyLabel } from "../lib/types";
 import { cap, fmtDur, fmtNum, fmtPace, pace } from "../lib/format";
 import { cardStats, headline, type Stat } from "../lib/summary";
 import { MuscleChips } from "./Muscles";
@@ -82,4 +82,4 @@ export function WorkoutCard({ w, onOpen }: { w: Workout; onOpen: (w: Workout) =>
   );
 }
 
-export const effortLabel = (d: number | null) => (d ? `${d}/10 · ${DIFFICULTY[d]}` : "");
+export const effortLabel = (d: number | null) => (d ? `${d}/10 · ${difficultyLabel(d)}` : "");

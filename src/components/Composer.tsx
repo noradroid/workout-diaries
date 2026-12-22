@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, Category, TimeOfDay, Workout, WorkoutInput } from "../lib/types";
-import { CATEGORY_LABEL, DIFFICULTY, DIFFICULTY_MAX, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
+import { CATEGORY_LABEL, DIFFICULTY_MAX, difficultyLabel, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
 import { addDays, cap, fmtDur, fmtNum, fmtPace, nameKey, relDay, sortWorkouts, summary, todayStr } from "../lib/format";
-import { parseExerciseLines } from "../lib/parse";
+import { formatWorkoutText, parseExerciseLines, parseWorkoutText } from "../lib/parse";
 import { parseRunFile, type ImportedRun } from "../lib/gpx";
 import { exerciseIndex, type ExerciseSummary } from "../lib/trends";
 import { Stepper } from "./Stepper";
@@ -123,6 +123,20 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
     } catch (e) { setMsg((e as Error).message); setBusy(false); }
   }
 
+  // ---------- edit the whole workout as text ----------
+  const [text, setText] = useState<string | null>(null);
+  const openText = () => setText(formatWorkoutText(d.date, d.timeOfDay, rows.filter((r) => r.name.trim()).map(toActivity)));
+  const applyText = () => {
+    if (text == null) return;
+    const res = parseWorkoutText(text, d.date, rows.map(toActivity));
+    const kept = rows.filter((r) => r.category !== "resistance");
+    setRows([...kept, ...res.activities.map(withKey)]);
+    if (res.date) set("date", res.date);
+    if (res.timeOfDay) set("timeOfDay", res.timeOfDay);
+    setText(null);
+    setMsg(res.activities.length ? "" : "No exercises in the text, so the workout has none now.");
+  };
+
   const t = todayStr();
   const named = rows.filter((r) => r.name.trim()).length;
 
@@ -171,7 +185,24 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
 
           {/* Activities */}
           <div className="block">
-            {rows.length > 0 && <div className="lbl">Activities</div>}
+            <div className="lbl-row">
+              <span className="lbl">Activities</span>
+              {text == null && <button className="link" onClick={openText}>Edit as text</button>}
+            </div>
+            {text != null && (
+              <div className="text-edit">
+                <textarea className="paste mono" value={text} autoFocus spellCheck={false} onChange={(e) => setText(e.target.value)}
+                  aria-label="Workout as text" placeholder={"20 Dec evening\n- 3 shoulder press 3kg x 22\n- 2 plank 70s"} />
+                <div className="hint">
+                  Same format you'd type out: an optional date line, then one exercise per line (sets, name, weight, then x reps or seconds).
+                  Apply replaces the exercises with these.{rows.some((r) => r.category !== "resistance") && " Runs and pilates aren't in the text and stay as they are."}
+                </div>
+                <div className="row">
+                  <button className="btn" onClick={() => setText(null)}>Cancel</button>
+                  <button className="btn primary" onClick={applyText}>Apply</button>
+                </div>
+              </div>
+            )}
             <div className="act-list">
               {rows.map((r) => (
                 <ActivityEditor key={r.k} row={r} exercises={exercises}
@@ -184,7 +215,7 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
           {rows.some((r) => r.category === "resistance" && r.name.trim()) && (
             <div className="block panel-lite">
               <div className="lbl">Muscle load</div>
-              <MuscleLoadView activities={rows.filter((r) => r.name.trim()).map(toActivity)} />
+              <MuscleLoadView activities={rows.filter((r) => r.name.trim()).map(toActivity)} workouts={workouts} onAdd={(a) => add(a)} addLabel="Adds it to this workout." />
             </div>
           )}
 
@@ -230,13 +261,12 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
               </div>
               {d.durationSec == null && derivedSec(rows) && <div className="hint">Left blank, this is worked out from your run and pilates times.</div>}
               <div className="lbl">How hard was it?</div>
-              <div className="chips num">
+              <div className="rpe" role="group" aria-label="Difficulty, 1 to 10">
                 {Array.from({ length: DIFFICULTY_MAX }, (_, i) => i + 1).map((n) => (
-                  <button key={n} className="chip" aria-label={`${n} · ${DIFFICULTY[n]}`} aria-pressed={d.difficulty === n}
-                    onClick={() => set("difficulty", d.difficulty === n ? null : n)}>{n}</button>
+                  <button key={n} aria-label={`${n} · ${difficultyLabel(n)}`} aria-pressed={d.difficulty === n} onClick={() => set("difficulty", d.difficulty === n ? null : n)}>{n}</button>
                 ))}
               </div>
-              <div className="hint">{d.difficulty ? `${d.difficulty}/${DIFFICULTY_MAX} · ${DIFFICULTY[d.difficulty]}` : `1 = very easy, ${DIFFICULTY_MAX} = all out`}</div>
+              <div className="hint">{d.difficulty ? `${d.difficulty}/10 · ${difficultyLabel(d.difficulty)}` : "1 is barely any effort, 10 is all you had."}</div>
               <label className="lbl" htmlFor="f-title">Title</label>
               <input id="f-title" type="text" value={d.title} placeholder="Optional" onChange={(e) => set("title", e.target.value)} />
               <label className="lbl" htmlFor="f-notes">Notes</label>

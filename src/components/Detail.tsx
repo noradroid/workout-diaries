@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import type { Workout } from "../lib/types";
+import type { Activity, PlanItem, Workout } from "../lib/types";
 import { categoriesOf } from "../lib/types";
 import { fmtDay, fmtNum, relDay } from "../lib/format";
-import { muscleLoad, musclesOf } from "../lib/muscles";
 import { activeSec, changeFrom, fmtMins, headline, kmOf, lastTime, setsOf, volumeOf, type Stat } from "../lib/summary";
 import { activityCols, kicker, StatRow } from "./WorkoutCard";
-import { BodyMap } from "./BodyMap";
+import { muscleLoad } from "../lib/muscles";
+import { MuscleLoadView } from "./Muscles";
+import { QueueButton } from "./QueueButton";
 
 interface Props {
   w: Workout;
@@ -14,9 +15,11 @@ interface Props {
   onEdit: (w: Workout) => void;
   onRepeat: (w: Workout) => void;
   onDelete: (w: Workout) => void;
+  onStart: (activities: Activity[]) => void; // adds to the next-workout list
+  plan: PlanItem[];
 }
 
-export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete }: Props) {
+export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete, onStart, plan }: Props) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
@@ -25,6 +28,7 @@ export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete }: Prop
   }, [armed]);
 
   const cats = categoriesOf(w);
+  const { load, alsoWorked } = muscleLoad(w.activities);
   const sec = activeSec(w);
   const stats: Stat[] = [
     sec != null ? { value: fmtMins(sec), label: "duration" } : null,
@@ -33,8 +37,6 @@ export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete }: Prop
     cats.includes("resistance") ? { value: String(setsOf(w.activities)), label: "sets" } : null,
     volumeOf(w.activities) ? { value: fmtNum(volumeOf(w.activities), 0), label: "kg moved" } : null,
   ].filter((s): s is Stat => s != null).slice(0, 4);
-  const load = muscleLoad(w.activities);
-  const mains = new Set(w.activities.flatMap((a) => musclesOf(a).primary));
 
   return (
     <div className="detail">
@@ -53,20 +55,10 @@ export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete }: Prop
 
       {stats.length > 0 && <div className="panel"><StatRow stats={stats} /></div>}
 
-      {load.length > 0 && (
+      {(load.length > 0 || alsoWorked.length > 0) && (
         <section className="panel">
           <h2>Muscles worked</h2>
-          <div className="mw">
-            <BodyMap load={load} size="sm" />
-            <ul className="mw-list">
-              {load.map((l) => (
-                <li key={l.muscle} className={mains.has(l.muscle) ? "" : "faint"}>
-                  <i />{l.muscle}<span>{fmtNum(l.sets, 1)} set{l.sets === 1 ? "" : "s"}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="hint">Solid: main muscle. Faded: secondary, counted as half a set.</div>
+          <MuscleLoadView activities={w.activities} workouts={workouts} onAdd={(a) => onStart([a])} addLabel="Adds it to your next workout." />
         </section>
       )}
 
@@ -92,6 +84,7 @@ export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete }: Prop
                     </div>
                   )}
                   {a.note && <div className="dx-last"><span>{a.note}</span></div>}
+                  {a.category === "resistance" && <QueueButton activity={a} plan={plan} onQueue={onStart} />}
                 </li>
               );
             })}

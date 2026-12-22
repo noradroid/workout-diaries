@@ -3,9 +3,9 @@ import type { Session } from "@supabase/auth-js";
 import { supabase } from "./lib/supabase";
 import { completeGoogleSignIn, devSignInEnabled, signInAsDevUser, signInWithGoogle } from "./lib/auth";
 import { BACKEND } from "./lib/backend";
-import { deleteWorkout, listWorkouts, saveWorkout } from "./lib/api";
-import type { Workout, WorkoutInput } from "./lib/types";
-import { sortWorkouts, todayStr } from "./lib/format";
+import { addToPlan, deleteWorkout, listPlan, listWorkouts, removeFromPlan, saveWorkout, updatePlanItem } from "./lib/api";
+import type { Activity, PlanItem, Workout, WorkoutInput } from "./lib/types";
+import { nameKey, sortWorkouts, todayStr } from "./lib/format";
 import { Feed } from "./components/Feed";
 import { Calendar } from "./components/Calendar";
 import { Trends } from "./components/Trends";
@@ -80,10 +80,15 @@ function Diary() {
   const [calSel, setCalSel] = useState(todayStr());
   const [draft, setDraft] = useState<WorkoutInput | null>(null);
   const [toast, setToast] = useState("");
+  const [plan, setPlan] = useState<PlanItem[]>([]);
+  const [fromPlan, setFromPlan] = useState<string[]>([]); // plan items pulled into the open draft
   const { view, open } = route;
 
   const reload = useCallback(async () => {
-    try { setWorkouts(await listWorkouts()); setError(""); }
+    try {
+      const [ws, pl] = await Promise.all([listWorkouts(), listPlan().catch(() => [] as PlanItem[])]);
+      setWorkouts(ws); setPlan(pl); setError("");
+    }
     catch (e) { setError((e as Error).message); }
     finally { setLoading(false); }
   }, []);
@@ -101,6 +106,28 @@ function Diary() {
 
   const go = (v: View) => { sessionStorage.setItem("wd-view", v); location.hash = v === "diary" ? "" : v; setRoute({ view: v, open: null }); scrollTo(0, 0); };
   const openWorkout = (w: Workout) => { sessionStorage.setItem("wd-view", view); location.hash = `w/${encodeURIComponent(w.id)}`; setRoute({ view, open: w.id }); scrollTo(0, 0); };
+
+  /** Queues exercises for the next workout, skipping ones already on the list. */
+  const queue = async (activities: Activity[]) => {
+    const have = new Set(plan.map((p) => nameKey(p.activity.name)));
+    const fresh = activities.filter((a) => !have.has(nameKey(a.name)));
+    if (!fresh.length) { setToast("Already in your next workout"); return; }
+    try {
+      await addToPlan(fresh);
+      setPlan(await listPlan());
+      setToast(fresh.length === 1 ? `${fresh[0].name} added to next workout` : `${fresh.length} exercises added to next workout`);
+    } catch (e) { setToast((e as Error).message); }
+  };
+  const unqueue = async (id: string) => {
+    setPlan((p) => p.filter((x) => x.id !== id));
+    try { await removeFromPlan([id]); } catch (e) { setToast((e as Error).message); reload(); }
+  };
+  const editQueued = async (id: string, activity: Activity) => {
+    setPlan((p) => p.map((x) => (x.id === id ? { ...x, activity } : x)));
+    try { await updatePlanItem(id, activity); } catch (e) { setToast((e as Error).message); reload(); }
+  };
+  const startPlan = () => { setFromPlan(plan.map((p) => p.id)); setDraft({ ...blankInput(), activities: plan.map((p) => p.activity) }); };
+  const closeDraft = () => { setDraft(null); setFromPlan([]); };
 
   const toInput = (w: Workout): WorkoutInput => { const { createdAt: _c, ...rest } = w; return rest; };
   const onRepeat = (w: Workout) => { const { id: _id, ...rest } = toInput(w); setDraft({ ...rest, date: todayStr(), timeOfDay: blankInput().timeOfDay, source: "manual", sourceRef: null }); };
@@ -122,13 +149,13 @@ function Diary() {
       <main>
         {loading ? <div className="empty small">Loading</div> : open ? (
           detail
-            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} />
+            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onStart={queue} plan={plan} />
             : <div className="empty"><b>Workout not found</b><button className="btn sm" onClick={() => go(view)}>Back</button></div>
         ) : (
           <>
-            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onStart={(activities) => setDraft({ ...blankInput(), activities })} />}
+            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onQueue={queue} plan={plan} onStartPlan={startPlan} onUnqueue={unqueue} onEditQueued={editQueued} />}
             {view === "calendar" && <Calendar workouts={sorted} onOpen={openWorkout} selected={calSel} onSelect={setCalSel} onLogDay={(d) => setDraft(blankInput(d))} />}
-            {view === "trends" && <Trends workouts={sorted} />}
+            {view === "trends" && <Trends workouts={sorted} onStart={queue} plan={plan} />}
           </>
         )}
       </main>
@@ -151,13 +178,17 @@ function Diary() {
         <Composer
           initial={draft}
           workouts={workouts}
-          onClose={() => setDraft(null)}
-          onSave={async (w) => { await saveWorkout(w); await reload(); setDraft(null); setToast(w.id ? "Updated" : "Logged"); }}
+          onClose={closeDraft}
+          onSave={async (w) => {
+            await saveWorkout(w);
+            if (fromPlan.length) await removeFromPlan(fromPlan).catch(() => undefined);
+            await reload(); closeDraft(); setToast(w.id ? "Updated" : "Logged");
+          }}
           onSaveMany={async (ws) => {
             try { for (const w of ws) await saveWorkout(w); } finally { await reload(); }
-            setDraft(null); setToast(`Added ${ws.length} run${ws.length === 1 ? "" : "s"}`);
+            closeDraft(); setToast(`Added ${ws.length} run${ws.length === 1 ? "" : "s"}`);
           }}
-          onDelete={async (id) => { await deleteWorkout(id); await reload(); setDraft(null); go(view); setToast("Deleted"); }}
+          onDelete={async (id) => { await deleteWorkout(id); await reload(); closeDraft(); go(view); setToast("Deleted"); }}
         />
       )}
       {toast && <div className="toast">{toast}</div>}

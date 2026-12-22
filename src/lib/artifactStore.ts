@@ -1,10 +1,10 @@
 // Storage for the Claude artifact build: the artifact's own database, one document per workout.
-import type { Workout, WorkoutInput } from "./types";
+import type { Activity, PlanItem, Workout, WorkoutInput } from "./types";
 
 interface Snap { id: string; exists: boolean; data(): Record<string, unknown> }
 interface Db {
   collection(path: string): { get(): Promise<{ docs: Snap[] }> };
-  doc(path: string): { set(d: unknown): Promise<void>; update(d: unknown): Promise<void> };
+  doc(path: string): { set(d: unknown): Promise<void>; update(d: unknown): Promise<void>; delete(): Promise<void> };
 }
 declare global { interface Window { claude?: { use(name: string): Promise<unknown> } } }
 
@@ -50,4 +50,25 @@ export async function saveWorkout(w: WorkoutInput & { createdAt?: string }): Pro
 
 export async function deleteWorkout(id: string): Promise<void> {
   await (await db()).doc(`workouts/${id}`).update({ deletedAt: new Date().toISOString() });
+}
+
+// The next-workout list: one document per queued exercise in "plan".
+export async function listPlan(): Promise<PlanItem[]> {
+  const snap = await (await db()).collection("plan").get();
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<PlanItem, "id">) }))
+    .filter((p) => p.activity && typeof p.activity.name === "string")
+    .map((p) => ({ ...p, activity: { ...p.activity, primaryMuscles: p.activity.primaryMuscles ?? [], secondaryMuscles: p.activity.secondaryMuscles ?? [] } }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+export async function addToPlan(activities: Activity[]): Promise<void> {
+  const d = await db();
+  for (const activity of activities) await d.doc(`plan/${crypto.randomUUID()}`).set({ activity, createdAt: new Date().toISOString() });
+}
+export async function updatePlanItem(id: string, activity: Activity): Promise<void> {
+  await (await db()).doc(`plan/${id}`).update({ activity });
+}
+export async function removeFromPlan(ids: string[]): Promise<void> {
+  const d = await db();
+  for (const id of ids) await d.doc(`plan/${id}`).delete();
 }

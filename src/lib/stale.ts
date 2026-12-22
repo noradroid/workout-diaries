@@ -1,4 +1,5 @@
-import type { Workout } from "./types";
+import type { Activity, Workout } from "./types";
+import { newActivity } from "./types";
 import { nameKey, parseYmd, todayStr } from "./format";
 import { MUSCLES, defaultMuscles, musclesOf } from "./muscles";
 import { exerciseIndex, type ExerciseSummary } from "./trends";
@@ -10,16 +11,21 @@ export const STALE_DAYS = 4;
 // in muscles.ts; suggestionsFor checks this, so a renamed rule cannot suggest the wrong thing.
 const LIBRARY: Record<string, string[]> = {
   Chest: ["Knee pushup", "Chest press", "Dumbbell fly", "Wall pushup"],
-  Shoulders: ["Shoulder press", "Lateral raise", "Arnold press"],
+  "Front delts": ["Shoulder press", "Arnold press", "Front raise"],
+  "Side delts": ["Lateral raise", "Upright row"],
+  "Rear delts": ["Reverse fly", "Rear delt row"],
   Biceps: ["Bicep curl", "Hammer curl", "Concentration curl"],
   Triceps: ["Tricep extension", "Tricep dips", "Tricep kickback"],
   Forearms: ["Hammer curl", "Wrist curl", "Farmer carry"],
-  "Upper back": ["Dumbbell shrug", "Y hold", "Reverse fly"],
+  Traps: ["Dumbbell shrug", "Y hold", "Upright row"],
+  Rhomboids: ["Dumbbell row", "Renegade row"],
   Lats: ["Dumbbell row", "Renegade row"],
   "Lower back": ["Superman", "Bird dog", "Back extension"],
   Abs: ["Plank", "Deadbug", "Situp"],
   Obliques: ["Side plank", "Russian twist", "Spiderman"],
   Glutes: ["Glute bridge", "Hip thrust", "Goblet squat"],
+  "Glute med": ["Side-lying leg raise", "Clamshell", "Fire hydrant"],
+  "Hip flexors": ["Leg raise", "Knee raise"],
   Quads: ["Goblet squat", "Forward lunge", "Step up"],
   Hamstrings: ["Single leg RDL", "Deadlift", "Dumbbell swing"],
   Adductors: ["Side-lying adduction", "Copenhagen plank"],
@@ -64,7 +70,17 @@ export function suggestionsFor(muscle: string, workouts: Workout[]): Suggestion[
   for (const e of index) if (musclesOf(e.last).primary.includes(muscle)) push({ name: e.name, known: e });
   const known = new Map(index.map((e) => [e.key, e]));
   for (const name of LIBRARY[muscle] ?? []) {
-    if (defaultMuscles({ category: "resistance", name }).primary.includes(muscle)) push({ name, known: known.get(nameKey(name)) });
+    if (defaultMuscles({ category: "resistance", name, targetAreas: [] }).primary.includes(muscle)) push({ name, known: known.get(nameKey(name)) });
   }
   return out;
+}
+
+/** Turns a suggestion into an activity, prefilled from the last time you did it. */
+export function suggestionToActivity(s: Suggestion): Activity {
+  const a = newActivity("resistance", s.name);
+  if (s.known) {
+    const l = s.known.last;
+    Object.assign(a, { sets: l.sets, reps: l.reps, weightKg: l.weightKg, durationSec: l.durationSec, primaryMuscles: l.primaryMuscles, secondaryMuscles: l.secondaryMuscles });
+  }
+  return a;
 }

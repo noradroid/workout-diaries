@@ -44,8 +44,8 @@ describe("exerciseIndex", () => {
     expect(idx[0]).toMatchObject({ lastDate: "2026-12-12", last: { sets: 3, reps: 15, weightKg: null } });
   });
   it("offers only metrics that have numbers", () => {
-    expect(metricsFor(idx[0])).toEqual(["reps", "total", "weight", "volume"]);
-    expect(metricsFor(idx[1])).toEqual(["hold"]);
+    expect(metricsFor(idx[0])).toEqual(["volume", "total", "weight", "reps"]);
+    expect(metricsFor(idx[1])).toEqual(["time", "hold"]);
     expect(metricsFor(idx[2])).toEqual([]);
   });
 });

@@ -1,15 +1,20 @@
 import { useState } from "react";
-import type { Activity, Category, Workout } from "../lib/types";
+import type { Activity, Category, PlanItem, Workout } from "../lib/types";
 import { CATEGORY_LABEL, categoriesOf } from "../lib/types";
 import { MON, addDays, fmtDay, fmtNum, parseYmd, relDay, todayStr, weekStart } from "../lib/format";
 import { fmtMins, loggedCategories, totals, weekStreak, weekSummary, type Totals } from "../lib/summary";
 import { WorkoutCard } from "./WorkoutCard";
 import { MuscleHints } from "./MuscleHints";
+import { NextWorkout } from "./NextWorkout";
 
 interface Props {
   workouts: Workout[]; // sorted newest first
   onOpen: (w: Workout) => void;
-  onStart: (activities: Activity[]) => void;
+  onQueue: (activities: Activity[]) => void;
+  plan: PlanItem[];
+  onStartPlan: () => void;
+  onUnqueue: (id: string) => void;
+  onEditQueued: (id: string, a: Activity) => void;
 }
 
 /** "14 – 20 Dec", "28 Dec – 3 Jan" */
@@ -82,7 +87,7 @@ function WeekPanel({ workouts }: { workouts: Workout[] }) {
   );
 }
 
-export function Feed({ workouts, onOpen, onStart }: Props) {
+export function Feed({ workouts, onOpen, onQueue, plan, onStartPlan, onUnqueue, onEditQueued }: Props) {
   const [filter, setFilter] = useState<Category | "all">("all");
   const logged = loggedCategories(workouts);
   const active = filter !== "all" && !logged.includes(filter) ? "all" : filter;
@@ -102,7 +107,8 @@ export function Feed({ workouts, onOpen, onStart }: Props) {
   return (
     <>
       {workouts.length > 0 && <WeekPanel workouts={workouts} />}
-      <MuscleHints workouts={workouts} onStart={onStart} />
+      <NextWorkout plan={plan} onStart={onStartPlan} onRemove={onUnqueue} onUpdate={onEditQueued} />
+      <MuscleHints workouts={workouts} onStart={onQueue} />
       {logged.length > 1 && (
         <div className="filters" role="group" aria-label="Filter by type">
           {(["all", ...logged] as const).map((f) => (

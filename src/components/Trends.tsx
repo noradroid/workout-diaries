@@ -1,8 +1,9 @@
 import { useState } from "react";
-import type { Category, Workout } from "../lib/types";
+import type { Activity, Category, PlanItem, Workout } from "../lib/types";
 import { CATEGORY_LABEL, categoriesOf } from "../lib/types";
 import { addDays, fmtNum, fmtPace, nameKey, pace, todayStr } from "../lib/format";
 import { MuscleLoadView } from "./Muscles";
+import { QueueButton } from "./QueueButton";
 import { METRICS, bucketKey, bucketLabels, deltaText, exerciseIndex, flatActivities, metricsFor, series, type MetricKey, type Point } from "../lib/trends";
 import { highlights, loggedCategories, type Highlight } from "../lib/summary";
 import { DataTable, LineChart, Sparkline, StackedBars, type StackBucket } from "./Charts";
@@ -69,7 +70,7 @@ function Sessions({ workouts, cats }: { workouts: Workout[]; cats: Category[] })
   );
 }
 
-export function Trends({ workouts }: { workouts: Workout[] }) {
+export function Trends({ workouts, onStart, plan }: { workouts: Workout[]; onStart: (activities: Activity[]) => void; plan: PlanItem[] }) {
   const logged = loggedCategories(workouts);
   const [picked, setPicked] = useState<Category | null>(null);
   const cat = picked && logged.includes(picked) ? picked : logged.includes("resistance") ? "resistance" : logged[0];
@@ -85,8 +86,8 @@ export function Trends({ workouts }: { workouts: Workout[] }) {
           {logged.map((t) => <button key={t} aria-pressed={cat === t} onClick={() => setPicked(t)}>{CATEGORY_LABEL[t]}</button>)}
         </div>
       )}
-      {cat === "resistance" && <RecentMuscleLoad workouts={workouts} />}
-      {cat === "resistance" && <Exercises workouts={workouts} acts={acts} />}
+      {cat === "resistance" && <RecentMuscleLoad workouts={workouts} onStart={onStart} />}
+      {cat === "resistance" && <Exercises workouts={workouts} acts={acts} plan={plan} onQueue={onStart} />}
       {cat === "running" && <RunningTrends acts={acts} />}
       {cat === "pilates" && <PilatesTrends acts={acts} />}
     </>
@@ -95,7 +96,7 @@ export function Trends({ workouts }: { workouts: Workout[] }) {
 
 type Acts = ReturnType<typeof flatActivities>;
 
-function RecentMuscleLoad({ workouts }: { workouts: Workout[] }) {
+function RecentMuscleLoad({ workouts, onStart }: { workouts: Workout[]; onStart: (activities: Activity[]) => void }) {
   const [days, setDays] = useState(7);
   const from = addDays(todayStr(), -(days - 1));
   const recent = workouts.filter((w) => w.date >= from && categoriesOf(w).includes("resistance"));
@@ -107,7 +108,7 @@ function RecentMuscleLoad({ workouts }: { workouts: Workout[] }) {
           {[7, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
         </div>
       </div>
-      {recent.length ? <MuscleLoadView activities={recent.flatMap((w) => w.activities)} /> : <div className="empty small">No resistance work in this period.</div>}
+      {recent.length ? <MuscleLoadView activities={recent.flatMap((w) => w.activities)} workouts={workouts} onAdd={(a) => onStart([a])} addLabel="Adds it to your next workout." /> : <div className="empty small">No resistance work in this period.</div>}
     </div>
   );
 }
@@ -119,7 +120,7 @@ const changeText = (data: Point[], fmt: (v: number) => string, unit: string) => 
   return { text: `${d > 0 ? "▲" : "▼"} ${fmt(Math.abs(d))}${unit}`, cls: d > 0 ? "up" : "down" };
 };
 
-function Exercises({ workouts, acts }: { workouts: Workout[]; acts: Acts }) {
+function Exercises({ workouts, acts, plan, onQueue }: { workouts: Workout[]; acts: Acts; plan: PlanItem[]; onQueue: (as: Activity[]) => void }) {
   const [picked, setPicked] = useState<Record<string, MetricKey>>({});
   const exs = exerciseIndex(workouts);
   const charted = exs.filter((e) => metricsFor(e).length);
@@ -133,7 +134,7 @@ function Exercises({ workouts, acts }: { workouts: Workout[]; acts: Acts }) {
       <div className="sub">Each point is one session · tap one for its chart</div>
       {charted.map((ex) => {
         const avail = metricsFor(ex);
-        const mk = avail.includes(picked[ex.key]) ? picked[ex.key] : avail.includes("weight") ? "weight" : avail[0];
+        const mk = avail.includes(picked[ex.key]) ? picked[ex.key] : avail[0];
         const M = METRICS[mk];
         const fmt = (v: number) => fmtNum(v, M.dp);
         const rows = acts
@@ -152,8 +153,10 @@ function Exercises({ workouts, acts }: { workouts: Workout[]; acts: Acts }) {
             </button>
             {isOpen && (
               <div className="ex-body">
-                <h4>{ex.name}</h4>
-                <div className="sub">Logged {ex.count} time{ex.count > 1 ? "s" : ""} · {M.label}</div>
+                <div className="panel-head">
+                  <div><h4>{ex.name}</h4><div className="sub">Logged {ex.count} time{ex.count > 1 ? "s" : ""} · {M.label}</div></div>
+                  <QueueButton activity={ex.last} plan={plan} onQueue={onQueue} />
+                </div>
                 {avail.length > 1 && (
                   <div className="chips mb">
                     {avail.map((k) => (

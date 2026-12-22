@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { Activity } from "../lib/types";
-import { MUSCLES, muscleLoad, type MuscleSet } from "../lib/muscles";
-import { fmtNum } from "../lib/format";
+import type { Activity, Workout } from "../lib/types";
+import { MUSCLES, muscleLoad, musclesOf, type MuscleLoad, type MuscleSet } from "../lib/muscles";
+import { suggestionToActivity, suggestionsFor } from "../lib/stale";
+import { fmtNum, nameKey, summary } from "../lib/format";
 import { BodyMap } from "./BodyMap";
 
 /** "Works: Biceps · Forearms" with an editor: tap a muscle to cycle main, secondary, off. */
@@ -52,29 +53,102 @@ export function MusclePicker({ value, custom, onChange, onReset }: {
   );
 }
 
-/** Sets per muscle for resistance work: front and back body map, then bars. Nothing when no muscles are loaded. */
-export function MuscleLoadView({ activities, map = true }: { activities: Activity[]; map?: boolean }) {
-  const load = muscleLoad(activities);
-  if (!load.length) return null;
-  const max = load[0].sets;
+/**
+ * Sets per muscle for a list of activities: body map, then bars. Nothing when no muscles are worked.
+ * workouts: history, for suggestions. onAdd: what tapping a suggestion does; addLabel says so.
+ */
+export function MuscleLoadView({ activities, workouts, onAdd, addLabel = "" }: {
+  activities: Activity[]; workouts?: Workout[]; onAdd?: (a: Activity) => void; addLabel?: string;
+}) {
+  const { load, alsoWorked } = muscleLoad(activities);
+  if (!load.length && !alsoWorked.length) return null;
+  return <FullLoad load={load} alsoWorked={alsoWorked} activities={activities} workouts={workouts} onAdd={onAdd} addLabel={addLabel} />;
+}
+
+/** Exercises in `activities` that work `muscle`, merged by name, with the sets they add to it. */
+function contributors(muscle: string, activities: Activity[]) {
+  const m = new Map<string, { name: string; role: "main" | "secondary"; sets: number; times: number; last: Activity }>();
+  for (const a of activities) {
+    const ms = musclesOf(a);
+    const role = ms.primary.includes(muscle) ? "main" : ms.secondary.includes(muscle) ? "secondary" : null;
+    if (!role) continue;
+    const add = a.category === "resistance" ? (a.sets ?? 1) * (role === "main" ? 1 : 0.5) : 0;
+    const k = nameKey(a.name);
+    const c = m.get(k) ?? { name: a.name, role, sets: 0, times: 0, last: a };
+    c.sets += add; c.times++; c.last = a;
+    if (role === "main") c.role = "main";
+    m.set(k, c);
+  }
+  return [...m.values()].sort((x, y) => y.sets - x.sets || (x.role === "main" ? -1 : 1));
+}
+
+function FullLoad({ load, alsoWorked, activities, workouts, onAdd, addLabel }: {
+  load: MuscleLoad[]; alsoWorked: string[]; activities: Activity[];
+  workouts?: Workout[]; onAdd?: (a: Activity) => void; addLabel: string;
+}) {
+  const [sel, setSel] = useState<string | null>(null);
+  const toggle = (m: string) => setSel((cur) => (cur === m ? null : m));
+  const max = load[0]?.sets ?? 1;
+  const inList = sel != null && load.some((l) => l.muscle === sel);
+
+  const focus = (muscle: string) => {
+    const cs = contributors(muscle, activities);
+    const taken = new Set(activities.map((a) => nameKey(a.name)));
+    const sugg = workouts ? suggestionsFor(muscle, workouts).filter((x) => !taken.has(nameKey(x.name))) : [];
+    return (
+      <div className="mfocus">
+        <div className="mfocus-head"><b>{muscle}</b><button className="link" onClick={() => setSel(null)}>Close</button></div>
+        {cs.length ? (
+          <ul className="mfocus-list">
+            {cs.map((c) => (
+              <li key={c.name}>
+                <span>{c.name}{c.times > 1 && <span className="muted"> ×{c.times}</span>}<small>{c.role === "main" ? "main muscle" : "secondary"}</small></span>
+                <span className="sx">{c.sets ? `${fmtNum(c.sets, 1)} sets` : summary(c.last)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <div className="hint">Nothing here worked your {muscle.toLowerCase()}.</div>}
+        {sugg.length > 0 && (
+          <>
+            <div className="lbl mfocus-sub">To train it more</div>
+            <div className="chips">
+              {sugg.map((x) => onAdd ? (
+                <button key={x.name} className="chip sm" onClick={() => onAdd(suggestionToActivity(x))}
+                  title={x.known ? `Last time: ${summary(x.known.last)}` : "New exercise"}>
+                  + {x.name}{!x.known && <span className="new-tag">new</span>}
+                </button>
+              ) : <span key={x.name} className="area">{x.name}</span>)}
+            </div>
+            {onAdd && <div className="hint">{addLabel}</div>}
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="load">
-      {map && <BodyMap load={load} />}
+      <BodyMap load={load} alsoWorked={alsoWorked} selected={sel} onSelect={toggle} />
+      {sel && !inList && focus(sel)}
       {load.map((l) => (
-        <div key={l.muscle} className="hbar">
-          <span className="hbar-l">{l.muscle}</span>
-          <span className="hbar-t"><span style={{ width: `${(l.sets / max) * 100}%` }} /></span>
-          <span className="hbar-n">{fmtNum(l.sets, 1)}</span>
+        <div key={l.muscle}>
+          <button className={`hbar hbar-btn${sel === l.muscle ? " on" : ""}`} aria-expanded={sel === l.muscle} onClick={() => toggle(l.muscle)}>
+            <span className="hbar-l">{l.muscle}</span>
+            <span className="hbar-t"><span style={{ width: `${(l.sets / max) * 100}%` }} /></span>
+            <span className="hbar-n">{fmtNum(l.sets, 1)}</span>
+          </button>
+          {sel === l.muscle && focus(l.muscle)}
         </div>
       ))}
-      <div className="hint">Main muscles count each set, secondary ones half.</div>
+      {alsoWorked.length > 0 && <div className="hint">Also worked by runs or pilates: {alsoWorked.join(", ")}</div>}
+      <div className="hint">Tap a muscle, on the figure or in the list, to see what worked it. Main muscles count each set, secondary ones half.</div>
     </div>
   );
 }
 
 /** The top few muscles as chips: solid for the most worked, faded for the rest. */
 export function MuscleChips({ activities, max = 4 }: { activities: Activity[]; max?: number }) {
-  const load = muscleLoad(activities);
+  const { load } = muscleLoad(activities);
   if (!load.length) return null;
   const top = load[0].sets;
   return (

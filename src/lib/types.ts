@@ -9,9 +9,10 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 export type TimeOfDay = "morning" | "afternoon" | "evening" | "";
 export const TIMES_OF_DAY: Exclude<TimeOfDay, "">[] = ["morning", "afternoon", "evening"];
 
-/** Effort, 1-10 (RPE style). Index = score; index 0 is unused. */
-export const DIFFICULTY = ["", "Very easy", "Easy", "Light", "Moderate", "Steady", "Challenging", "Hard", "Very hard", "Near max", "All out"];
-export const DIFFICULTY_MAX = DIFFICULTY.length - 1;
+/** Difficulty is RPE-style, 1 to 10. */
+export const DIFFICULTY_MAX = 10;
+export const difficultyLabel = (d: number) =>
+  d <= 2 ? "Very easy" : d <= 4 ? "Easy" : d <= 6 ? "Moderate" : d <= 8 ? "Hard" : d === 9 ? "Very hard" : "Max effort";
 export const PILATES_AREAS = ["Core", "Glutes", "Legs", "Arms", "Back", "Shoulders", "Full body", "Mobility"];
 
 export type Source = "manual" | "gpx" | "tcx";
@@ -62,3 +63,6 @@ export const newActivity = (category: Category, name = ""): Activity => ({
 /** Categories present in a workout, in a fixed order. */
 export const categoriesOf = (w: Pick<Workout, "activities">): Category[] =>
   CATEGORIES.filter((c) => w.activities.some((a) => a.category === c));
+
+/** An exercise queued for your next workout. */
+export interface PlanItem { id: string; activity: Activity; createdAt: string }

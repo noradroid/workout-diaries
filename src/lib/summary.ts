@@ -1,5 +1,5 @@
 import type { Activity, Category, Workout } from "./types";
-import { CATEGORIES, DIFFICULTY, categoriesOf } from "./types";
+import { CATEGORIES, categoriesOf, difficultyLabel } from "./types";
 import { addDays, fmtNum, fmtPace, monthKey, nameKey, pace, parseYmd, todayStr, weekStart, ymd } from "./format";
 import { muscleLoad } from "./muscles";
 
@@ -25,16 +25,16 @@ export function fmtMins(sec: number) {
 }
 
 const REGION: Record<string, "push" | "pull" | "legs" | "core"> = {
-  Chest: "push", Shoulders: "push", Triceps: "push",
-  "Upper back": "pull", Lats: "pull", Biceps: "pull", Forearms: "pull",
-  Quads: "legs", Glutes: "legs", Hamstrings: "legs", Adductors: "legs", Calves: "legs",
-  Abs: "core", Obliques: "core", "Lower back": "core",
+  Chest: "push", "Front delts": "push", "Side delts": "push", Triceps: "push",
+  "Rear delts": "pull", Traps: "pull", Rhomboids: "pull", Lats: "pull", Biceps: "pull", Forearms: "pull",
+  Quads: "legs", Glutes: "legs", "Glute med": "legs", Hamstrings: "legs", Adductors: "legs", Calves: "legs",
+  Abs: "core", Obliques: "core", "Lower back": "core", "Hip flexors": "core",
 };
 const REGION_LABEL = { push: "Upper body push", pull: "Upper body pull", legs: "Legs", core: "Core" };
 
 /** A name for the resistance part of a workout from the muscles it loads, e.g. "Upper body push", "Legs & core". */
 export function liftHeadline(acts: Activity[]): string {
-  const load = muscleLoad(acts);
+  const { load } = muscleLoad(acts);
   const by = new Map<string, number>();
   for (const l of load) { const r = REGION[l.muscle]; if (r) by.set(r, (by.get(r) ?? 0) + l.sets); }
   const ranked = [...by.entries()].sort((a, b) => b[1] - a[1]);
@@ -81,7 +81,7 @@ export function cardStats(w: Workout, max = 3): Stat[] {
     const v = volumeOf(w.activities);
     out.push({ value: String(setsOf(w.activities)), label: v ? `sets · ${fmtNum(v, 0)} kg` : "sets" });
   }
-  if (w.difficulty) out.push({ value: String(w.difficulty), unit: "/10", label: DIFFICULTY[w.difficulty].toLowerCase() });
+  if (w.difficulty) out.push({ value: String(w.difficulty), unit: "/10", label: difficultyLabel(w.difficulty).toLowerCase() });
   if (cats.includes("running") && (w.title.trim() || !onlyRun)) out.push({ value: fmtNum(kmOf(runs), 1), label: "km" });
   return out.slice(0, max);
 }

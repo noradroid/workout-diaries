@@ -6,7 +6,7 @@ import { act, ex, runAct, workout } from "../test/fixtures";
 const today = "2026-12-20";
 
 describe("muscleRecency", () => {
-  it("counts only main muscles and ignores runs, pilates and future workouts", () => {
+  it("counts main muscles from any activity and ignores future workouts", () => {
     const ws = [
       workout({ date: "2026-12-18", activities: [ex("Bicep curl")] }),
       workout({ date: "2026-12-10", activities: [ex("Bicep curl"), ex("Squat")] }),
@@ -15,9 +15,9 @@ describe("muscleRecency", () => {
     ];
     const r = Object.fromEntries(muscleRecency(ws, today).map((x) => [x.muscle, x]));
     expect(r.Biceps).toEqual({ muscle: "Biceps", lastDate: "2026-12-18", days: 2 });
-    expect(r.Quads.days).toBe(10);
+    expect(r.Quads.days).toBe(1);
+    expect(r.Abs.days).toBe(1);
     expect(r.Forearms.days).toBeNull();
-    expect(r.Abs.days).toBeNull();
     expect(Object.keys(r)).toHaveLength(MUSCLES.length);
   });
 

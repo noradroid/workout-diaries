@@ -1,5 +1,6 @@
 import { newActivity, type Activity } from "./types";
-import { cap } from "./format";
+import { MON, cap, nameKey, parseYmd, ymd } from "./format";
+import type { TimeOfDay } from "./types";
 
 /**
  * Parses lines like:
@@ -48,4 +49,54 @@ export function parseExerciseLines(text: string): Activity[] {
     if (a.name) out.push(a);
   }
   return out;
+}
+
+const num = (n: number) => String(Math.round(n * 100) / 100);
+
+/** One exercise as a line in the same format parseExerciseLines reads, e.g. "3 shoulder press 3kg x 22". */
+export function formatExerciseLine(a: Activity): string {
+  const parts: string[] = [];
+  if (a.sets != null) parts.push(String(a.sets));
+  parts.push(a.name.toLowerCase());
+  if (a.weightKg != null) {
+    const split = a.note.match(/^(\d+) × ([\d.]+)kg$/); // "2 × 3kg" round-trips as 2x3kg
+    parts.push(split ? `${split[1]}x${split[2]}kg` : `${num(a.weightKg)}kg`);
+  }
+  if (a.reps != null) parts.push(`x ${a.reps}`);
+  else if (a.durationSec != null) parts.push(a.weightKg != null ? `x ${a.durationSec}s` : `${a.durationSec}s`);
+  return parts.join(" ");
+}
+
+/** The whole workout as text: a "20 Dec evening" line, then one "- ..." line per exercise. */
+export function formatWorkoutText(date: string, timeOfDay: TimeOfDay, activities: Activity[]): string {
+  const d = parseYmd(date);
+  const head = `${d.getDate()} ${MON[d.getMonth()]}${timeOfDay ? ` ${timeOfDay}` : ""}`;
+  return [head, ...activities.filter((a) => a.category === "resistance").map((a) => `- ${formatExerciseLine(a)}`)].join("\n");
+}
+
+/**
+ * Reads text in that format back. The first line may be a date ("20 Dec evening", "5th Dec morning");
+ * the year is taken from `yearFrom`. Exercises whose name matches one in `previous` keep its exact name,
+ * note and muscle picks, so a round trip through the text loses nothing.
+ */
+export function parseWorkoutText(text: string, yearFrom: string, previous: Activity[]): { date?: string; timeOfDay?: TimeOfDay; activities: Activity[] } {
+  const lines = text.split(/\n/);
+  let date: string | undefined, timeOfDay: TimeOfDay | undefined;
+  const head = lines[0]?.trim().match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?(?:\s+(morning|afternoon|evening))?$/i);
+  if (head) {
+    const m = MON.findIndex((x) => x.toLowerCase() === head[2].toLowerCase());
+    if (m >= 0) {
+      date = ymd(new Date(parseYmd(yearFrom).getFullYear(), m, +head[1]));
+      if (head[3]) timeOfDay = head[3].toLowerCase() as TimeOfDay;
+      lines.shift();
+    }
+  }
+  const before = new Map(previous.filter((a) => a.category === "resistance").map((a) => [nameKey(a.name), a]));
+  const activities = parseExerciseLines(lines.join("\n")).map((a) => {
+    const old = before.get(nameKey(a.name));
+    if (!old) return a;
+    const split = a.note; // keep a fresh "2 × 3kg" from this text, else the old note
+    return { ...a, name: old.name, note: split || old.note, primaryMuscles: old.primaryMuscles, secondaryMuscles: old.secondaryMuscles };
+  });
+  return { date, timeOfDay, activities };
 }
