@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { Category, Workout } from "../lib/types";
 import { CATEGORIES, categoriesOf } from "../lib/types";
-import { MON, TOD_ORDER, fmtDay, fmtNum, pad, todayStr, ymd } from "../lib/format";
-import { activeSec, fmtMins, headline, kmOf, setsOf, totals } from "../lib/summary";
+import { MON, TOD_ORDER, fmtDay, fmtNum, fmtPace, pad, todayStr, ymd } from "../lib/format";
+import { activeSec, fmtExact, headline, kmOf, setsOf, totals, volumeOf } from "../lib/summary";
 import { totalsLine } from "./Feed";
 
 interface Props {
@@ -19,7 +19,7 @@ const PLURAL: Record<Category, [string, string]> = { running: ["run", "runs"], r
 /** "40 min · 5.2 km · 12 sets · 8/10" */
 function dayLine(w: Workout) {
   const sec = activeSec(w), km = kmOf(w.activities), sets = setsOf(w.activities);
-  return [sec ? fmtMins(sec) : "", km ? `${fmtNum(km, 1)} km` : "", sets ? `${sets} sets` : "", w.difficulty ? `${w.difficulty}/10` : ""]
+  return [sec ? fmtExact(sec) : "", km ? `${fmtNum(km, 3)} km` : "", sets ? `${sets} sets` : "", w.difficulty ? `${w.difficulty}/10` : ""]
     .filter(Boolean).join(" · ");
 }
 
@@ -37,7 +37,44 @@ function Tag({ w }: { w: Workout }) {
   );
 }
 
-export function Calendar({ workouts, onOpen, onLogDay, selected, onSelect }: Props) {
+type View = "all" | "running" | "resistance";
+const VIEWS: [View, string][] = [["all", "All"], ["running", "Runs"], ["resistance", "Resistance"]];
+
+/** Month figures for the chosen view. Runs: average distance, and pace as total run time over total km. */
+function monthStats(ws: Workout[], view: View) {
+  const t = totals(ws);
+  if (view === "running") {
+    const runs = ws.flatMap((w) => w.activities).filter((a) => a.category === "running");
+    const timed = runs.filter((a) => a.distanceKm && a.durationSec);
+    const km = timed.reduce((s, a) => s + a.distanceKm!, 0), sec = timed.reduce((s, a) => s + a.durationSec!, 0);
+    return [
+      { v: String(runs.length), l: runs.length === 1 ? "run" : "runs", show: true },
+      { v: fmtNum(t.km, 3), l: "km", show: t.km > 0 },
+      { v: fmtNum(t.km / runs.length, 2), l: "avg km", show: t.km > 0 },
+      { v: fmtPace(sec / km), l: "avg min/km", show: sec > 0 },
+    ];
+  }
+  if (view === "resistance") {
+    const vol = volumeOf(ws.flatMap((w) => w.activities));
+    return [
+      { v: String(t.sessions), l: t.sessions === 1 ? "session" : "sessions", show: true },
+      { v: String(t.sets), l: "sets", show: t.sets > 0 },
+      { v: fmtNum(vol, 0), l: "kg volume", show: vol > 0 },
+      { v: fmtExact(t.activeSec), l: "active", show: t.activeSec > 0 },
+    ];
+  }
+  return [
+    { v: String(t.sessions), l: t.sessions === 1 ? "session" : "sessions", show: true },
+    { v: fmtExact(t.activeSec), l: "active", show: t.activeSec > 0 },
+    { v: fmtNum(t.km, 3), l: "km run", show: t.km > 0 },
+    { v: String(t.sets), l: "sets", show: t.sets > 0 },
+  ];
+}
+
+export function Calendar({ workouts: all, onOpen, onLogDay, selected, onSelect }: Props) {
+  const [view, setView] = useState<View>("all");
+  const both = all.some((w) => categoriesOf(w).includes("running")) && all.some((w) => categoriesOf(w).includes("resistance"));
+  const workouts = view === "all" || !both ? all : all.filter((w) => categoriesOf(w).includes(view));
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const y = month.getFullYear(), mo = month.getMonth();
   const now = todayStr();
@@ -58,12 +95,7 @@ export function Calendar({ workouts, onOpen, onLogDay, selected, onSelect }: Pro
   const present = CATEGORIES.filter((c) => t.cats[c]);
   const sel = byDay.get(selected) ?? [];
 
-  const monthStats = [
-    { v: String(t.sessions), l: t.sessions === 1 ? "session" : "sessions", show: true },
-    { v: fmtMins(t.activeSec), l: "active", show: t.activeSec > 0 },
-    { v: fmtNum(t.km, 1), l: "km run", show: t.km > 0 },
-    { v: String(t.sets), l: "sets", show: t.sets > 0 },
-  ].filter((s) => s.show);
+  const stats = monthStats(inMonth, both ? view : "all").filter((s) => s.show);
 
   return (
     <>
@@ -73,12 +105,18 @@ export function Calendar({ workouts, onOpen, onLogDay, selected, onSelect }: Pro
         <button className="iconbtn" aria-label="Next month" onClick={() => setMonth(new Date(y, mo + 1, 1))}>›</button>
       </div>
 
+      {both && (
+        <div className="seg" role="group" aria-label="Show">
+          {VIEWS.map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}
+        </div>
+      )}
+
       {t.sessions > 0 && (
         <section className="panel month">
-          <div className="bigstats" style={{ ["--n" as string]: monthStats.length }}>
-            {monthStats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}
+          <div className="bigstats" style={{ ["--n" as string]: stats.length }}>
+            {stats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}
           </div>
-          {present.length > 1 && (
+          {present.length > 1 && view === "all" && (
             <>
               <div className="split" aria-hidden>{present.map((c) => <span key={c} className={c} style={{ flex: t.cats[c] }} />)}</div>
               <div className="legend">
@@ -103,7 +141,6 @@ export function Calendar({ workouts, onOpen, onLogDay, selected, onSelect }: Pro
           );
         })}
       </div>
-      {t.sessions > 0 && <div className="hint">Each tag is one workout: colour is the type, number is minutes.</div>}
 
       <section className="panel day">
         <div className="day-top">

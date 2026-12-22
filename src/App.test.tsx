@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Activity, PlanItem, Workout, WorkoutInput } from "./lib/types";
-import { act, ex, gpxFile, runAct, workout } from "./test/fixtures";
+import { act, ex, runAct, workout } from "./test/fixtures";
 
 const h = vi.hoisted(() => ({
   session: null as unknown,
@@ -208,7 +208,7 @@ describe("diary", () => {
     expect(within(week).getByText("7 km")).toBeInTheDocument();
     expect(within(week).getByText("▲ 7 km")).toBeInTheDocument();
     expect(within(week).getByText("5 sets")).toBeInTheDocument();
-    expect(screen.getByText("3 sessions · 35 min · 7 km")).toBeInTheDocument();
+    expect(screen.getByText("3 sessions · 35m · 7 km")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "30 Nov – 6 Dec" })).toBeInTheDocument();
     expect(screen.getByText("Today · Fri, 18 Dec")).toBeInTheDocument();
 
@@ -370,14 +370,14 @@ describe("composer", () => {
     expect(saveButton(dialog)).toHaveAccessibleName("Add an activity to save");
     expect(saveButton(dialog)).toBeDisabled();
 
-    await user.click(within(dialog).getByRole("button", { name: "Paste a list instead" }));
-    await user.click(within(dialog).getByPlaceholderText(/3 shoulder press/));
+    await user.click(within(dialog).getByRole("button", { name: "Paste a list" }));
+    await user.click(within(dialog).getByLabelText("Workout as text"));
     await user.paste("3 shoulder press 3kg x 18\n2 plank 60s");
     await user.click(within(dialog).getByRole("button", { name: "Add these" }));
     expect(within(dialog).getAllByPlaceholderText("Exercise name").map((i) => (i as HTMLInputElement).value)).toEqual(["Shoulder press", "Plank"]);
-    expect(within(dialog).getByText("Muscle load")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "Trained in this session" })).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole("button", { name: "Add details: duration, difficulty, notes" }));
+    await user.click(within(dialog).getByRole("button", { name: "Additional details" }));
     await user.click(within(dialog).getByRole("button", { name: "7 · Hard" }));
     expect(within(dialog).getByText("7/10 · Hard")).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Total time minutes"), "40");
@@ -418,6 +418,39 @@ describe("composer", () => {
       { name: "Bicep curl", sets: 3, reps: 13, weightKg: 3 },
       { name: "Row", sets: null, reps: null, weightKg: 2.5 },
     ]);
+  });
+
+  it("suggests starter exercises with no history, adds with a button and edits the list as text", async () => {
+    const { user } = await setup();
+    await ready();
+    const dialog = await openComposer(user);
+    const chips = within(dialog.querySelector(".suggest") as HTMLElement).getAllByRole("button");
+    expect(chips).toHaveLength(12);
+    const first = chips[0].textContent!;
+    await user.click(chips[0]);
+    expect(within(dialog).getByDisplayValue(first)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: first })).not.toBeInTheDocument();
+
+    const search = within(dialog).getByPlaceholderText(/Add an exercise/);
+    expect(within(dialog).queryByRole("button", { name: /^Add "/ })).not.toBeInTheDocument();
+    await user.type(search, "incline push up");
+    await user.click(within(dialog).getByRole("button", { name: 'Add "Incline push up"' }));
+    expect(within(dialog).getByDisplayValue("Incline push up")).toBeInTheDocument();
+    expect(search).toHaveValue("");
+
+    expect(within(dialog).queryByRole("button", { name: "Paste a list" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Edit as text" }));
+    expect((within(dialog).getByLabelText("Workout as text") as HTMLTextAreaElement).value).toMatch(/\n- incline push up$/);
+  });
+
+  it("says when an empty list is added", async () => {
+    const { user } = await setup();
+    await ready();
+    const dialog = await openComposer(user);
+    await user.click(within(dialog).getByRole("button", { name: "Paste a list" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add these" }));
+    expect(within(dialog).getByText("Couldn't read any exercises.")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Workout as text")).toBeInTheDocument();
   });
 
   it("switches an exercise to timed holds", async () => {
@@ -500,6 +533,20 @@ describe("composer", () => {
     expect(saveButton(dialog)).toHaveAccessibleName("Save workout · 2 activities");
   });
 
+  it("updates a total that only repeated the run time when the run time changes", async () => {
+    db = [workout({ id: "x", date: "2026-12-17", title: "Long", durationSec: 4020, activities: [runAct(8.4, 4020)] })];
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Long" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog");
+    const secs = within(dialog).getByLabelText("time seconds");
+    await user.clear(secs);
+    await user.type(secs, "05");
+    await user.click(saveButton(dialog));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(lastSaved()).toMatchObject({ durationSec: 4025 });
+  });
+
   it("edits an existing workout and shows save errors without closing", async () => {
     db = [workout({ id: "x", date: "2026-12-17", title: "Long", activities: [runAct(5, 3725)] })];
     h.api.saveWorkout.mockRejectedValueOnce(new Error("new row violates check constraint"));
@@ -549,16 +596,23 @@ describe("composer", () => {
     await user.click(within(dialog).getByRole("button", { name: "Run" }));
     await user.click(within(dialog).getByRole("button", { name: "Pilates" }));
     expect(within(dialog).queryByRole("button", { name: /^(Set muscles|Edit)$/ })).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("Muscle load")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("heading", { name: "Trained in this session" })).not.toBeInTheDocument();
   });
 
-  it("closes on Escape, Cancel and a click outside", async () => {
+  it("stays open on a click outside", async () => {
+    const { user } = await setup();
+    await ready();
+    await openComposer(user);
+    await user.click(document.querySelector(".scrim")!);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes on Escape and Cancel", async () => {
     const { user } = await setup();
     await ready();
     for (const close of [
       () => user.keyboard("{Escape}"),
       () => user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" })),
-      () => user.click(document.querySelector(".scrim")!),
     ]) {
       await openComposer(user);
       expect(document.body.style.overflow).toBe("hidden");
@@ -566,58 +620,6 @@ describe("composer", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(document.body.style.overflow).toBe("");
     }
-  });
-});
-
-describe("run import", () => {
-  const run = (name: string, day: number) => gpxFile(name, [
-    [51.5, -0.1, `2026-12-${day}T07:00:00Z`], [51.5, -0.08, `2026-12-${day}T07:10:00Z`],
-  ]);
-  const fileInput = (container: HTMLElement) => container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement;
-
-  it("fills the form from one file", async () => {
-    const { user, container } = await setup();
-    await ready();
-    const dialog = await openComposer(user);
-    await user.upload(fileInput(container), run("Tempo", 15));
-    expect(await within(dialog).findByLabelText("km")).toHaveValue("1.38");
-    expect(within(dialog).getByDisplayValue("2026-12-15")).toBeInTheDocument();
-    await user.click(saveButton(dialog));
-    await waitFor(() => expect(h.api.saveWorkout).toHaveBeenCalled());
-    expect(lastSaved()).toMatchObject({ title: "Tempo", date: "2026-12-15", durationSec: 600, source: "gpx", sourceRef: "gpx:2026-12-15T07:00:00.000Z" });
-    expect(lastSaved().activities).toMatchObject([{ category: "running", distanceKm: 1.38, durationSec: 600 }]);
-  });
-
-  it("adds several files at once, skipping runs already logged, duplicates and bad files", async () => {
-    db = [workout({ id: "old", date: "2026-12-14", source: "gpx", sourceRef: "gpx:2026-12-14T07:00:00.000Z", activities: [runAct(1, null)] })];
-    const { user, container } = await setup();
-    await ready();
-    const dialog = await openComposer(user);
-    const bad = new File(["<gpx"], "broken.gpx");
-    await user.upload(fileInput(container), [run("A", 14), run("B", 15), run("B again", 15), run("C", 16), bad]);
-    expect(await within(dialog).findByText(/broken.gpx: Not a valid/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/already logged/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Add 2 new runs as separate workouts" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(h.api.saveWorkout.mock.calls.map(([w]) => w.sourceRef)).toEqual(["gpx:2026-12-16T07:00:00.000Z", "gpx:2026-12-15T07:00:00.000Z"]);
-    expect(lastSaved().activities).toMatchObject([{ category: "running", distanceKm: 1.38, durationSec: 600 }]);
-    expect(screen.getByText("Added 2 runs")).toBeInTheDocument();
-  });
-
-  it("reloads after a partial failure so saved runs are not imported twice", async () => {
-    let n = 0;
-    h.api.saveWorkout.mockImplementation(async (w: WorkoutInput) => {
-      if (++n === 2) throw new Error("timeout");
-      db = [...db, { ...w, id: `n${n}`, createdAt: "" }];
-      return `n${n}`;
-    });
-    const { user, container } = await setup();
-    await ready();
-    const dialog = await openComposer(user);
-    await user.upload(fileInput(container), [run("A", 14), run("B", 15)]);
-    await user.click(await within(dialog).findByRole("button", { name: "Add 2 new runs as separate workouts" }));
-    expect(await within(dialog).findByText("timeout")).toBeInTheDocument();
-    expect(await within(dialog).findByRole("button", { name: "Add 1 new run as separate workouts" })).toBeInTheDocument();
   });
 });
 
@@ -652,6 +654,27 @@ describe("calendar", () => {
     expect(screen.getByText("Rest day.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "+ Log a workout" }));
     expect(within(screen.getByRole("dialog")).getByDisplayValue("2026-11-21")).toBeInTheDocument();
+  });
+
+  it("switches between runs and resistance with run averages", async () => {
+    db = [workout({ id: "a", date: "2026-12-18", title: "Lift", activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 10 })] }),
+          workout({ id: "r1", date: "2026-12-05", title: "Short", activities: [runAct(5, 1800)] }),
+          workout({ id: "r2", date: "2026-12-07", title: "Long", activities: [runAct(10, 3600)] })];
+    const { user } = await setup();
+    await ready();
+    await user.click(screen.getByRole("button", { name: "Calendar" }));
+    const show = screen.getByRole("group", { name: "Show" });
+    expect(within(show).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(within(show).getByRole("button", { name: "Runs" }));
+    const month = document.querySelector(".panel.month") as HTMLElement;
+    for (const [v, l] of [["2", "runs"], ["15", "km"], ["7.5", "avg km"], ["6:00", "avg min/km"]])
+      expect(within(month).getByText(l).previousSibling).toHaveTextContent(v);
+    expect(screen.getByRole("button", { name: "Fri, 18 Dec, 0 workouts" })).toBeInTheDocument();
+
+    await user.click(within(show).getByRole("button", { name: "Resistance" }));
+    expect(within(month).getByText("kg volume").previousSibling).toHaveTextContent("300");
+    expect(screen.getByRole("button", { name: "Sat, 5 Dec, 0 workouts" })).toBeInTheDocument();
   });
 
   it("opens on the hash view", async () => {
@@ -716,7 +739,7 @@ describe("trends", () => {
     location.hash = "#trends";
     await setup();
     expect(await screen.findByText("New best")).toBeInTheDocument();
-    expect(screen.getByText("Shoulder press 6 kg × 12")).toBeInTheDocument();
+    expect(screen.getByText("Shoulder press 1 × 12 × 6 kg")).toBeInTheDocument();
   });
 });
 

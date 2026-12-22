@@ -18,11 +18,14 @@ export const volumeOf = (acts: Activity[]) =>
   acts.filter((a) => a.category === "resistance" && a.reps != null && a.weightKg != null)
     .reduce((s, a) => s + (a.sets ?? 1) * a.reps! * a.weightKg!, 0);
 
-/** "48 min", "1h 05m". */
-export function fmtMins(sec: number) {
-  const m = Math.round(sec / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+/** Not rounded: "1h 23m 12s", "23m 05s", "45s". */
+export function fmtExact(sec: number) {
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}h ${p(m)}m${s ? ` ${p(s)}s` : ""}` : m ? `${m}m${s ? ` ${p(s)}s` : ""}` : `${s}s`;
 }
+
 
 const REGION: Record<string, "push" | "pull" | "legs" | "core"> = {
   Chest: "push", "Front delts": "push", "Side delts": "push", Triceps: "push",
@@ -57,7 +60,7 @@ export function headline(w: Pick<Workout, "title" | "activities">): string {
   const runs = w.activities.filter((a) => a.category === "running");
   const lifts = w.activities.filter((a) => a.category === "resistance");
   const pil = w.activities.filter((a) => a.category === "pilates");
-  if (runs.length) { const km = kmOf(runs); parts.push(km ? `${fmtNum(km, 1)} km run` : "Run"); }
+  if (runs.length) { const km = kmOf(runs); parts.push(km ? `${fmtNum(km, 3)} km run` : "Run"); }
   if (lifts.length) parts.push(liftHeadline(lifts));
   if (pil.length) {
     const areas = [...new Set(pil.flatMap((a) => a.targetAreas))];
@@ -69,20 +72,22 @@ export function headline(w: Pick<Workout, "title" | "activities">): string {
 export interface Stat { value: string; unit?: string; label: string }
 
 /** Up to three big numbers for a card, most telling first. */
+/** "24 sets · 774 kg" for the resistance part of a workout, shown beside its title. */
+export function liftSummary(acts: Activity[]): string {
+  if (!acts.some((a) => a.category === "resistance")) return "";
+  const n = setsOf(acts), v = volumeOf(acts);
+  return `${n} ${n === 1 ? "set" : "sets"}${v ? ` · ${fmtNum(v, 0)} kg` : ""}`;
+}
 export function cardStats(w: Workout, max = 3): Stat[] {
   const cats = categoriesOf(w);
   const runs = w.activities.filter((a) => a.category === "running");
   const out: Stat[] = [];
   const sec = activeSec(w);
   const onlyRun = cats.length === 1 && cats[0] === "running";
-  if (sec != null) out.push(onlyRun ? { value: fmtDurShort(sec), label: "time" } : { value: fmtMins(sec), label: "duration" });
+  if (sec != null) out.push(onlyRun ? { value: fmtDurShort(sec), label: "time" } : { value: fmtExact(sec), label: "duration" });
   if (onlyRun && runs.length === 1) { const p = pace(runs[0]); if (p) out.push({ value: fmtPace(p), label: "min / km" }); }
-  if (cats.includes("resistance")) {
-    const v = volumeOf(w.activities);
-    out.push({ value: String(setsOf(w.activities)), label: v ? `sets · ${fmtNum(v, 0)} kg` : "sets" });
-  }
   if (w.difficulty) out.push({ value: String(w.difficulty), unit: "/10", label: difficultyLabel(w.difficulty).toLowerCase() });
-  if (cats.includes("running") && (w.title.trim() || !onlyRun)) out.push({ value: fmtNum(kmOf(runs), 1), label: "km" });
+  if (cats.includes("running") && (w.title.trim() || !onlyRun)) out.push({ value: fmtNum(kmOf(runs), 3), label: "km" });
   return out.slice(0, max);
 }
 const fmtDurShort = (sec: number) => {
@@ -158,24 +163,30 @@ export function changeFrom(prev: Activity, cur: Activity): { text: string; up: b
 
 export type Highlight = { kind: "best" | "faster" | "steady"; title: string; detail: string };
 
-/** A few things worth knowing, newest first: recent bests, pace this month vs last, lifts stuck at one weight. */
+/** A few things worth knowing: bests in the latest workout, pace this month vs last, lifts stuck at one weight. */
 export function highlights(ws: Workout[], today = todayStr()): Highlight[] {
   const out: Highlight[] = [];
-  const recent = addDays(today, -14);
+  const sorted = [...ws].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   const hist = new Map<string, { date: string; a: Activity }[]>();
-  for (const w of [...ws].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)))
+  for (const w of sorted)
     for (const a of w.activities)
       if (a.category === "resistance" && a.weightKg != null) {
         const k = nameKey(a.name);
         hist.set(k, [...(hist.get(k) ?? []), { date: w.date, a }]);
       }
-  for (const list of hist.values()) {
-    const last = list[list.length - 1];
-    const before = list.slice(0, -1);
-    if (last.date < recent || !before.length) continue;
-    const prevBest = Math.max(...before.map((x) => x.a.weightKg!));
-    if (last.a.weightKg! > prevBest)
-      out.push({ kind: "best", title: `${last.a.name} ${fmtNum(last.a.weightKg!)} kg${last.a.reps ? ` × ${last.a.reps}` : ""}`, detail: `Up from ${fmtNum(prevBest)} kg` });
+
+  // New best: an exercise in the latest workout with more volume (sets × reps × kg) than any earlier time.
+  const latest = sorted[sorted.length - 1];
+  const vol = (a: Activity) => volumeOf([a]);
+  for (const a of latest?.activities ?? []) {
+    if (a.category !== "resistance" || a.reps == null || a.weightKg == null) continue;
+    const k = nameKey(a.name);
+    const before = sorted.slice(0, -1).flatMap((w) => w.activities)
+      .filter((x) => x.category === "resistance" && nameKey(x.name) === k && x.reps != null && x.weightKg != null);
+    if (!before.length) continue;
+    const prevBest = Math.max(...before.map(vol));
+    if (vol(a) > prevBest)
+      out.push({ kind: "best", title: `${a.name} ${a.sets ?? 1} × ${a.reps} × ${fmtNum(a.weightKg)} kg`, detail: `${fmtNum(vol(a))} kg volume, up from ${fmtNum(prevBest)} kg` });
   }
 
   const mo = monthKey(today), pm = monthKey(addDays(`${mo}-01`, -1));

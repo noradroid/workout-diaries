@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, Category, TimeOfDay, Workout, WorkoutInput } from "../lib/types";
 import { CATEGORY_LABEL, DIFFICULTY_MAX, difficultyLabel, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
-import { addDays, cap, fmtDur, fmtNum, fmtPace, nameKey, relDay, sortWorkouts, summary, todayStr } from "../lib/format";
-import { formatWorkoutText, parseExerciseLines, parseWorkoutText } from "../lib/parse";
-import { parseRunFile, type ImportedRun } from "../lib/gpx";
+import { addDays, cap, fmtPace, nameKey, relDay, sortWorkouts, summary, todayStr } from "../lib/format";
+import { formatWorkoutText, parseWorkoutText } from "../lib/parse";
+import { STARTER_EXERCISES } from "../lib/stale";
 import { exerciseIndex, type ExerciseSummary } from "../lib/trends";
 import { Stepper } from "./Stepper";
 import { MuscleLoadView, MusclePicker } from "./Muscles";
@@ -46,14 +46,15 @@ interface Props {
   onClose: () => void;
 }
 
-export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onClose }: Props) {
-  const [d, setD] = useState<WorkoutInput>(initial);
+export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props) {
+  // A total that only repeats the run and pilates times is left blank, so it follows them when they change.
+  const [d, setD] = useState<WorkoutInput>(() =>
+    initial.durationSec != null && initial.durationSec === derivedSec(initial.activities) ? { ...initial, durationSec: null } : initial);
   const [rows, setRows] = useState<Row[]>(() => initial.activities.map(withKey));
-  const [more, setMore] = useState(Boolean(initial.durationSec || initial.difficulty || initial.title || initial.notes));
+  const [more, setMore] = useState(Boolean(d.durationSec || initial.difficulty || initial.title || initial.notes));
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
-  const [imports, setImports] = useState<ImportedRun[]>([]);
   const listEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,7 +66,6 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
 
   const exercises = useMemo(() => exerciseIndex(workouts.filter((w) => w.id !== initial.id)), [workouts, initial.id]);
   const recent = useMemo(() => sortWorkouts(workouts).slice(0, 3), [workouts]);
-  const knownRefs = useMemo(() => new Set(workouts.map((w) => w.sourceRef).filter(Boolean)), [workouts]);
   const set = <K extends keyof WorkoutInput>(k: K, v: WorkoutInput[K]) => setD((p) => ({ ...p, [k]: v }));
   const upd = (k: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.k === k ? { ...r, ...patch } : r)));
   const remove = (k: string) => setRows((rs) => rs.filter((r) => r.k !== k));
@@ -83,35 +83,6 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
     add(a);
   };
 
-  async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
-    const ok: ImportedRun[] = [], bad: string[] = [];
-    for (const f of Array.from(files)) {
-      try { ok.push(await parseRunFile(f)); } catch (e) { bad.push(`${f.name}: ${(e as Error).message}`); }
-    }
-    setMsg(bad.join("\n"));
-    const unique = [...new Map(ok.map((r) => [r.sourceRef, r])).values()].sort((a, b) => b.date.localeCompare(a.date));
-    if (unique.length === 1 && files.length === 1) {
-      const r = unique[0];
-      setD((p) => ({ ...p, date: r.date, timeOfDay: r.timeOfDay, title: p.title || r.name, source: r.source, sourceRef: r.sourceRef }));
-      add({ ...newActivity("running"), distanceKm: r.distanceKm, durationSec: r.timeSec });
-      setImports([]);
-    } else setImports(unique);
-  }
-
-  async function saveImports() {
-    const fresh = imports.filter((r) => !knownRefs.has(r.sourceRef));
-    if (!fresh.length) return setMsg("All of these runs are already in your diary.");
-    setBusy(true);
-    try {
-      await onSaveMany(fresh.map((r) => ({
-        ...blankInput(r.date), timeOfDay: r.timeOfDay, title: r.name, source: r.source, sourceRef: r.sourceRef,
-        durationSec: r.timeSec,
-        activities: [{ ...newActivity("running"), distanceKm: r.distanceKm, durationSec: r.timeSec }],
-      })));
-    } catch (e) { setMsg((e as Error).message); setBusy(false); }
-  }
-
   async function save() {
     const activities = rows.filter((r) => r.name.trim()).map(toActivity);
     if (!d.date) return setMsg("Pick a date.");
@@ -125,10 +96,12 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
 
   // ---------- edit the whole workout as text ----------
   const [text, setText] = useState<string | null>(null);
-  const openText = () => setText(formatWorkoutText(d.date, d.timeOfDay, rows.filter((r) => r.name.trim()).map(toActivity)));
+  const hasExercises = rows.some((r) => r.category === "resistance" && r.name.trim());
+  const openText = () => setText(hasExercises ? formatWorkoutText(d.date, d.timeOfDay, rows.filter((r) => r.name.trim()).map(toActivity)) : "");
   const applyText = () => {
     if (text == null) return;
     const res = parseWorkoutText(text, d.date, rows.map(toActivity));
+    if (!res.activities.length && !hasExercises) { setMsg("Couldn't read any exercises."); return; }
     const kept = rows.filter((r) => r.category !== "resistance");
     setRows([...kept, ...res.activities.map(withKey)]);
     if (res.date) set("date", res.date);
@@ -141,7 +114,7 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
   const named = rows.filter((r) => r.name.trim()).length;
 
   return (
-    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim">
       <div className="sheet" role="dialog" aria-modal="true" aria-label={d.id ? "Edit workout" : "Log workout"}>
         <div className="sheet-head">
           <button className="btn ghost" onClick={onClose}>Cancel</button>
@@ -157,7 +130,9 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
               <button className="chip" aria-pressed={d.date === addDays(t, -1)} onClick={() => set("date", addDays(t, -1))}>Yesterday</button>
               <label className={`chip date-chip${d.date !== t && d.date !== addDays(t, -1) ? " on" : ""}`}>
                 {d.date !== t && d.date !== addDays(t, -1) ? relDay(d.date) : "Other date"}
-                <input type="date" value={d.date} max={t} onChange={(e) => e.target.value && set("date", e.target.value)} />
+                <input type="date" value={d.date} max={t} aria-label="Other date"
+                  onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* older browsers open it themselves */ } }}
+                  onChange={(e) => e.target.value && set("date", e.target.value)} />
               </label>
             </div>
             <div className="chips">
@@ -187,19 +162,19 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
           <div className="block">
             <div className="lbl-row">
               <span className="lbl">Activities</span>
-              {text == null && <button className="link" onClick={openText}>Edit as text</button>}
+              {text == null && <button className="link" onClick={openText}>{hasExercises ? "Edit as text" : "Paste a list"}</button>}
             </div>
             {text != null && (
               <div className="text-edit">
                 <textarea className="paste mono" value={text} autoFocus spellCheck={false} onChange={(e) => setText(e.target.value)}
-                  aria-label="Workout as text" placeholder={"20 Dec evening\n- 3 shoulder press 3kg x 22\n- 2 plank 70s"} />
+                  aria-label="Workout as text" placeholder={"20 Dec evening\n3 shoulder press 3kg x 18\n2 plank 60s\n3 dumbbell swing 2x3kg x 10"} />
                 <div className="hint">
-                  Same format you'd type out: an optional date line, then one exercise per line (sets, name, weight, then x reps or seconds).
-                  Apply replaces the exercises with these.{rows.some((r) => r.category !== "resistance") && " Runs and pilates aren't in the text and stay as they are."}
+                  One exercise per line: sets, name, weight, then reps (x 12) or time (60s). "2x3kg" counts as 6 kg. A date line first is optional.
+                  {hasExercises && " Apply replaces the exercises with these."}{rows.some((r) => r.category !== "resistance") && " Runs and pilates aren't in the text and stay as they are."}
                 </div>
                 <div className="row">
                   <button className="btn" onClick={() => setText(null)}>Cancel</button>
-                  <button className="btn primary" onClick={applyText}>Apply</button>
+                  <button className="btn primary" onClick={applyText}>{hasExercises ? "Apply" : "Add these"}</button>
                 </div>
               </div>
             )}
@@ -212,47 +187,16 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
             </div>
           </div>
 
-          {rows.some((r) => r.category === "resistance" && r.name.trim()) && (
-            <div className="block panel-lite">
-              <div className="lbl">Muscle load</div>
-              <MuscleLoadView activities={rows.filter((r) => r.name.trim()).map(toActivity)} workouts={workouts} onAdd={(a) => add(a)} addLabel="Adds it to this workout." />
-            </div>
-          )}
-
           <AddBar
             exercises={exercises}
             taken={new Set(rows.map((r) => nameKey(r.name)))}
             onExercise={addExercise}
             onCategory={(c) => add(newActivity(c))}
-            onPaste={(text) => {
-              const items = parseExerciseLines(text);
-              if (!items.length) { setMsg("Couldn't read any exercises."); return false; }
-              add(...items); return true;
-            }}
-            onFiles={onFiles}
           />
-
-          {imports.length > 0 && (
-            <div className="block import-box">
-              <div className="lbl">Runs from files</div>
-              {imports.map((r) => {
-                const done = knownRefs.has(r.sourceRef);
-                return (
-                  <div key={r.sourceRef} className={`import-item${done ? " done" : ""}`}>
-                    <span>{r.name || r.fileName}<small>{relDay(r.date)}{done ? " · already logged" : ""}</small></span>
-                    <span>{r.distanceKm != null ? `${fmtNum(r.distanceKm)} km` : ""}<small>{fmtDur(r.timeSec)}</small></span>
-                  </div>
-                );
-              })}
-              <button className="btn primary full" disabled={busy} onClick={saveImports}>
-                {(() => { const n = imports.filter((r) => !knownRefs.has(r.sourceRef)).length; return `Add ${n} new run${n === 1 ? "" : "s"} as separate workouts`; })()}
-              </button>
-            </div>
-          )}
 
           {/* Details */}
           <button className="disclose" aria-expanded={more} onClick={() => setMore(!more)}>
-            {more ? "Hide details" : "Add details: duration, difficulty, notes"}
+            {more ? "Hide additional details" : "Additional details"}
           </button>
           {more && (
             <div className="block details">
@@ -271,6 +215,13 @@ export function Composer({ initial, workouts, onSave, onSaveMany, onDelete, onCl
               <input id="f-title" type="text" value={d.title} placeholder="Optional" onChange={(e) => set("title", e.target.value)} />
               <label className="lbl" htmlFor="f-notes">Notes</label>
               <textarea id="f-notes" rows={3} value={d.notes} placeholder="How did it feel?" onChange={(e) => set("notes", e.target.value)} />
+            </div>
+          )}
+
+          {rows.some((r) => r.category === "resistance" && r.name.trim()) && (
+            <div className="block panel-lite">
+              <h3 className="panel-title">Trained in this session</h3>
+              <MuscleLoadView activities={rows.filter((r) => r.name.trim()).map(toActivity)} workouts={workouts} onAdd={(a) => add(a)} addLabel="Adds it to this workout." />
             </div>
           )}
 
@@ -376,7 +327,7 @@ function RunFields({ row, onChange }: { row: Row; onChange: (p: Partial<Activity
   return (
     <>
       <div className="steppers">
-        <Stepper label="km" value={row.distanceKm} step={0.1} dp={2} onChange={(v) => onChange({ distanceKm: v })} />
+        <Stepper label="km" value={row.distanceKm} step={0.1} dp={3} onChange={(v) => onChange({ distanceKm: v })} />
         <TimeInput label="time" value={row.durationSec} onChange={(v) => onChange({ durationSec: v })} />
       </div>
       {p && <div className="hint">Pace {p} /km</div>}
@@ -386,23 +337,36 @@ function RunFields({ row, onChange }: { row: Row; onChange: (p: Partial<Activity
 
 /* ---------- add bar ---------- */
 
-function AddBar({ exercises, taken, onExercise, onCategory, onPaste, onFiles }: {
+const shuffle = <T,>(xs: T[]) => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+
+function AddBar({ exercises, taken, onExercise, onCategory }: {
   exercises: ExerciseSummary[];
   taken: Set<string>;
   onExercise: (name: string, known?: ExerciseSummary) => void;
   onCategory: (c: Category) => void;
-  onPaste: (text: string) => boolean;
-  onFiles: (f: FileList | null) => void;
 }) {
   const [q, setQ] = useState("");
-  const [paste, setPaste] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [starters] = useState(() => shuffle(STARTER_EXERCISES)); // a fresh random order each time the composer opens
   const qk = nameKey(q);
+  const limit = q ? 8 : 12;
   const matches = exercises
     .filter((e) => !taken.has(e.key) && (!qk || e.key.includes(qk) || e.name.toLowerCase().includes(q.toLowerCase())))
-    .slice(0, q ? 8 : 12);
+    .slice(0, limit);
+  // Fill the rest from the library, so someone with little or no history still gets ideas.
+  const knownKeys = new Set(exercises.map((e) => e.key));
+  const extra = starters
+    .filter((n) => { const k = nameKey(n); return !knownKeys.has(k) && !taken.has(k) && (!qk || k.includes(qk)); })
+    .slice(0, limit - matches.length);
   const exact = exercises.find((e) => e.key === qk);
   const pick = (name: string, known?: ExerciseSummary) => { onExercise(name, known); setQ(""); };
+  // What Enter or the Add button adds: the exact or first matching past exercise, else the typed name.
+  const target = exact ?? (matches[0] && qk && matches[0].key.startsWith(qk) ? matches[0] : undefined);
+  const targetName = target ? target.name : cap(q.trim());
+  const submit = () => { if (q.trim()) pick(targetName, target); };
 
   return (
     <div className="block addbar">
@@ -411,37 +375,23 @@ function AddBar({ exercises, taken, onExercise, onCategory, onPaste, onFiles }: 
       <div className="add-types">
         <button className="add-type running" onClick={() => onCategory("running")}><span className="dot running" />Run</button>
         <button className="add-type pilates" onClick={() => onCategory("pilates")}><span className="dot pilates" />Pilates</button>
-        <button className="add-type" onClick={() => fileRef.current?.click()}>Import file</button>
-        <input ref={fileRef} type="file" accept=".gpx,.tcx" multiple hidden
-          onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
       </div>
       <div className="search">
         <span className="dot resistance" aria-hidden />
         <input type="text" value={q} placeholder="Add an exercise, e.g. Shoulder press" enterKeyHint="done"
           onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || !q.trim()) return;
-            e.preventDefault();
-            if (exact) pick(exact.name, exact); else if (matches[0] && qk && matches[0].key.startsWith(qk)) pick(matches[0].name, matches[0]); else pick(cap(q.trim()));
-          }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) { e.preventDefault(); submit(); } }} />
+        {q.trim() && (
+          <button className="btn primary sm search-add" onClick={submit}
+            aria-label={`Add "${targetName}"`}>+ Add</button>
+        )}
       </div>
-      <div className="chips suggest">
-        {q.trim() && !exact && <button className="chip sm accent" onClick={() => pick(cap(q.trim()))}>+ Add "{cap(q.trim())}"</button>}
-        {matches.map((e) => (
-          <button key={e.key} className="chip sm" onClick={() => pick(e.name, e)} title={summary(e.last)}>{e.name}</button>
-        ))}
-      </div>
-      {paste == null ? (
-        <button className="link" onClick={() => setPaste("")}>Paste a list instead</button>
-      ) : (
-        <div className="paste-wrap">
-          <textarea className="paste" value={paste} autoFocus onChange={(e) => setPaste(e.target.value)}
-            placeholder={"3 shoulder press 3kg x 18\n2 plank 60s\n3 dumbbell swing 2x3kg x 10"} />
-          <div className="hint">One per line: sets, name, weight, then reps (x 12) or time (60s). "2x3kg" counts as 6 kg.</div>
-          <div className="row">
-            <button className="btn" onClick={() => setPaste(null)}>Cancel</button>
-            <button className="btn primary" onClick={() => onPaste(paste) && setPaste(null)}>Add these</button>
-          </div>
+      {(matches.length > 0 || extra.length > 0) && (
+        <div className="chips suggest">
+          {matches.map((e) => (
+            <button key={e.key} className="chip sm" onClick={() => pick(e.name, e)} title={summary(e.last)}>{e.name}</button>
+          ))}
+          {extra.map((n) => <button key={n} className="chip sm" onClick={() => pick(n)}>{n}</button>)}
         </div>
       )}
     </div>

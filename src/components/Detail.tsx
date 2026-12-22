@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Activity, PlanItem, Workout } from "../lib/types";
 import { categoriesOf } from "../lib/types";
 import { fmtDay, fmtNum, relDay } from "../lib/format";
-import { activeSec, changeFrom, fmtMins, headline, kmOf, lastTime, setsOf, volumeOf, type Stat } from "../lib/summary";
+import { activeSec, changeFrom, fmtExact, headline, kmOf, lastTime, setsOf, volumeOf, type Stat } from "../lib/summary";
 import { activityCols, kicker, StatRow } from "./WorkoutCard";
 import { muscleLoad } from "../lib/muscles";
 import { MuscleLoadView } from "./Muscles";
@@ -31,9 +31,9 @@ export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete, onStar
   const { load, alsoWorked } = muscleLoad(w.activities);
   const sec = activeSec(w);
   const stats: Stat[] = [
-    sec != null ? { value: fmtMins(sec), label: "duration" } : null,
+    sec != null ? { value: fmtExact(sec), label: "duration" } : null,
     w.difficulty ? { value: String(w.difficulty), unit: "/10", label: "effort" } : null,
-    cats.includes("running") ? { value: fmtNum(kmOf(w.activities), 1), label: "km" } : null,
+    cats.includes("running") ? { value: fmtNum(kmOf(w.activities), 3), label: "km" } : null,
     cats.includes("resistance") ? { value: String(setsOf(w.activities)), label: "sets" } : null,
     volumeOf(w.activities) ? { value: fmtNum(volumeOf(w.activities), 0), label: "kg moved" } : null,
   ].filter((s): s is Stat => s != null).slice(0, 4);

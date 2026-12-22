@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { activeSec, cardStats, changeFrom, fmtMins, headline, highlights, lastTime, loggedCategories, totals, weekStreak, weekSummary } from "./summary";
+import { activeSec, cardStats, liftSummary, fmtExact, changeFrom, headline, highlights, lastTime, loggedCategories, totals, weekStreak, weekSummary } from "./summary";
 import { act, ex, runAct, workout } from "../test/fixtures";
 
 describe("headline", () => {
   it.each([
     [workout({ title: " River loop ", activities: [runAct(5, 1500)] }), "River loop"],
-    [workout({ activities: [runAct(5.24, 1800)] }), "5.2 km run"],
+    [workout({ activities: [runAct(5.24, 1800)] }), "5.24 km run"],
     [workout({ activities: [runAct(null, 1800)] }), "Run"],
     [workout({ activities: [ex("Shoulder press", { sets: 3 }), ex("Tricep dips", { sets: 3 }), ex("Push-ups", { sets: 3 })] }), "Upper body push"],
     [workout({ activities: [ex("Row", { sets: 3 }), ex("Shoulder press", { sets: 3 }), ex("Push-ups", { sets: 3 })] }), "Upper body"],
@@ -31,15 +31,17 @@ describe("cardStats", () => {
       { value: "25:00", label: "time" }, { value: "5:00", label: "min / km" }, { value: "6", unit: "/10", label: "moderate" },
     ]);
   });
-  it("shows duration, sets with volume and effort for lifting", () => {
+  it("shows duration and effort for lifting", () => {
     expect(cardStats(workout({ durationSec: 2880, difficulty: 7, activities: [ex("Press", { sets: 3, reps: 12, weightKg: 6 }), ex("Dips", { sets: 3 })] })))
-      .toEqual([{ value: "48 min", label: "duration" }, { value: "6", label: "sets · 216 kg" }, { value: "7", unit: "/10", label: "hard" }]);
+      .toEqual([{ value: "48m", label: "duration" }, { value: "7", unit: "/10", label: "hard" }]);
+  });
+  it("sums sets and volume for the title", () => {
+    expect(liftSummary([ex("Squat", { sets: 3, reps: 12, weightKg: 6 }), ex("Plank", { sets: 1, durationSec: 60 })])).toBe("4 sets · 216 kg");
+    expect(liftSummary([ex("Plank", { sets: 1 })])).toBe("1 set");
+    expect(liftSummary([runAct(5, 1500)])).toBe("");
   });
 });
 
-describe("fmtMins", () => {
-  it.each([[2880, "48 min"], [3900, "1h 05m"], [14760, "4h 06m"]])("%i", (s, want) => expect(fmtMins(s)).toBe(want));
-});
 
 describe("weekSummary and totals", () => {
   const ws = [
@@ -91,6 +93,17 @@ describe("lastTime and changeFrom", () => {
 });
 
 describe("highlights", () => {
+  it("finds bests by volume in the latest workout only", () => {
+    const ws = [
+      workout({ date: "2026-12-01", activities: [ex("Press", { sets: 3, reps: 10, weightKg: 6 }), ex("Row", { sets: 2, reps: 10, weightKg: 8 })] }),
+      workout({ date: "2026-12-05", activities: [ex("Row", { sets: 3, reps: 10, weightKg: 8 })] }),
+      workout({ date: "2026-12-10", activities: [ex("Press", { sets: 4, reps: 10, weightKg: 5 }), ex("Squat", { sets: 3, reps: 10, weightKg: 10 })] }),
+    ];
+    // Press: 200 kg beats 180 kg despite the lighter weight; Row's best was not in the latest workout; Squat is new.
+    expect(highlights(ws, "2026-12-18").filter((h) => h.kind === "best")).toEqual([
+      { kind: "best", title: "Press 4 × 10 × 5 kg", detail: "200 kg volume, up from 180 kg" },
+    ]);
+  });
   it("finds recent bests, pace against last month and lifts stuck at one weight", () => {
     const ws = [
       workout({ date: "2026-11-10", activities: [runAct(5, 1800)] }),
@@ -100,10 +113,14 @@ describe("highlights", () => {
       workout({ date: "2026-12-16", activities: [ex("Shoulder press", { weightKg: 6, reps: 12 }), ex("Goblet squat", { weightKg: 12 })] }),
     ];
     expect(highlights(ws, "2026-12-18")).toEqual([
-      { kind: "best", title: "Shoulder press 6 kg × 12", detail: "Up from 5 kg" },
+      { kind: "best", title: "Shoulder press 1 × 12 × 6 kg", detail: "72 kg volume, up from 60 kg" },
       { kind: "faster", title: "Average pace 5:40 /km this month", detail: "20 s/km faster than last month" },
       { kind: "steady", title: "Goblet squat at 12 kg for 3 sessions", detail: "Ready to go heavier?" },
     ]);
   });
   it("is empty with nothing to say", () => expect(highlights([workout({ activities: [ex("Squat")] })], "2026-12-18")).toEqual([]));
+});
+
+describe("fmtExact", () => {
+  it.each([[4992, "1h 23m 12s"], [4980, "1h 23m"], [1385, "23m 05s"], [600, "10m"], [45, "45s"]])("%i", (sec, out) => expect(fmtExact(sec)).toBe(out));
 });

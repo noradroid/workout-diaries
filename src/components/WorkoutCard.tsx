@@ -1,7 +1,7 @@
 import type { Activity, Workout } from "../lib/types";
 import { CATEGORY_LABEL, categoriesOf, difficultyLabel } from "../lib/types";
 import { cap, fmtDur, fmtNum, fmtPace, pace } from "../lib/format";
-import { cardStats, headline, type Stat } from "../lib/summary";
+import { cardStats, headline, liftSummary, type Stat } from "../lib/summary";
 import { MuscleChips } from "./Muscles";
 
 /** "Resistance · Evening · from GPX" */
@@ -25,7 +25,7 @@ export function StatRow({ stats }: { stats: Stat[] }) {
 export function activityCols(a: Activity): [string, string] {
   if (a.category === "running") {
     const p = pace(a);
-    return [a.distanceKm != null ? `${fmtNum(a.distanceKm)} km` : a.durationSec != null ? fmtDur(a.durationSec) : "", p ? `${fmtPace(p)} /km` : ""];
+    return [a.distanceKm != null ? `${fmtNum(a.distanceKm, 3)} km` : a.durationSec != null ? fmtDur(a.durationSec) : "", p ? `${fmtPace(p)} /km` : ""];
   }
   if (a.category === "pilates") return [a.durationSec != null ? fmtDur(a.durationSec) : "", a.targetAreas.join(", ")];
   const r = a.reps != null ? `${a.reps}` : a.durationSec != null ? `${a.durationSec}s` : null;
@@ -61,15 +61,19 @@ export function WorkoutCard({ w, onOpen }: { w: Workout; onOpen: (w: Workout) =>
   const onlyPilates = cats.length === 1 && cats[0] === "pilates";
   const onlyOneRun = cats.length === 1 && cats[0] === "running" && w.activities.length === 1;
   const areas = [...new Set(w.activities.flatMap((a) => a.targetAreas))];
+  const lifts = liftSummary(w.activities);
 
   return (
     <article className="card">
       <div className="card-head">
         <div>
           <span className="kick"><span className={`dot ${cats[0] ?? "resistance"}`} />{kicker(w)}</span>
-          <h3 className="hl">
-            <button className="card-open" onClick={() => onOpen(w)}>{headline(w)}</button>
-          </h3>
+          <div className="hl-row">
+            <h3 className="hl">
+              <button className="card-open" onClick={() => onOpen(w)}>{headline(w)}</button>
+            </h3>
+            {lifts && <span className="hl-meta">{lifts}</span>}
+          </div>
         </div>
         <svg className="chev" width="20" height="20" viewBox="0 0 20 20" aria-hidden><path d="M8 5l5 5-5 5" /></svg>
       </div>

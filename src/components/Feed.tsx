@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Activity, Category, PlanItem, Workout } from "../lib/types";
 import { CATEGORY_LABEL, categoriesOf } from "../lib/types";
 import { MON, addDays, fmtDay, fmtNum, parseYmd, relDay, todayStr, weekStart } from "../lib/format";
-import { fmtMins, loggedCategories, totals, weekStreak, weekSummary, type Totals } from "../lib/summary";
+import { fmtExact, loggedCategories, totals, weekStreak, weekSummary, type Totals } from "../lib/summary";
 import { WorkoutCard } from "./WorkoutCard";
 import { MuscleHints } from "./MuscleHints";
 import { NextWorkout } from "./NextWorkout";
@@ -29,8 +29,8 @@ export function weekRange(start: string) {
 export function totalsLine(t: Totals) {
   return [
     `${t.sessions} session${t.sessions === 1 ? "" : "s"}`,
-    t.activeSec ? fmtMins(t.activeSec) : "",
-    t.km ? `${fmtNum(t.km, 1)} km` : "",
+    t.activeSec ? fmtExact(t.activeSec) : "",
+    t.km ? `${fmtNum(t.km, 3)} km` : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -45,8 +45,8 @@ function WeekPanel({ workouts }: { workouts: Workout[] }) {
   const s = weekSummary(workouts);
   const streak = weekStreak(workouts);
   const stats = [
-    { v: s.now.activeSec, l: s.last.activeSec, show: s.now.activeSec || s.last.activeSec, fmt: (x: number) => (x ? fmtMins(x) : "0 min"), label: "active" },
-    { v: s.now.km, l: s.last.km, show: s.now.km || s.last.km, fmt: (x: number) => `${fmtNum(x, 1)} km`, label: "run" },
+    { v: s.now.activeSec, l: s.last.activeSec, show: s.now.activeSec || s.last.activeSec, fmt: (x: number) => (x ? fmtExact(x) : "0m"), label: "active" },
+    { v: s.now.km, l: s.last.km, show: s.now.km || s.last.km, fmt: (x: number) => `${fmtNum(x, 3)} km`, label: "run" },
     { v: s.now.sets, l: s.last.sets, show: s.now.sets || s.last.sets, fmt: (x: number) => `${x} sets`, label: "lifted" },
   ].filter((x) => x.show);
   return (

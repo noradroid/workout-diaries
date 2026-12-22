@@ -32,6 +32,9 @@ const LIBRARY: Record<string, string[]> = {
   Calves: ["Calf raise", "Single leg calf raise"],
 };
 
+/** Every exercise in the library, once: starter suggestions for people with little history. */
+export const STARTER_EXERCISES = [...new Set(Object.values(LIBRARY).flat())];
+
 export interface MuscleRecency { muscle: string; lastDate: string | null; days: number | null }
 
 const daysBetween = (from: string, to: string) => Math.round((parseYmd(to).getTime() - parseYmd(from).getTime()) / 86400000);

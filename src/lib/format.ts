@@ -57,7 +57,7 @@ export const nameKey = (name: string) =>
 export function summary(a: Activity) {
   const parts: string[] = [];
   if (a.category === "running") {
-    if (a.distanceKm != null) parts.push(`${fmtNum(a.distanceKm)} km`);
+    if (a.distanceKm != null) parts.push(`${fmtNum(a.distanceKm, 3)} km`);
     if (a.durationSec != null) parts.push(fmtDur(a.durationSec));
     const p = pace(a);
     if (p) parts.push(`${fmtPace(p)} /km`);

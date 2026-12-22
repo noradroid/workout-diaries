@@ -126,6 +126,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .kick { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .hl { margin: 3px 0 0; font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.hl-row { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; margin-top: 3px; }
+.hl-row .hl { margin: 0; }
+.hl-meta { font-size: 14px; color: var(--text-2); white-space: nowrap; }
 .card-open { all: unset; cursor: pointer; }
 .card-open::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
 .card-open:focus-visible::after { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -310,14 +313,9 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 .search { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 12px; }
 .search input { border: 0 !important; background: transparent !important; padding: 12px 0 !important; }
 .suggest { margin-top: 10px; }
-.paste-wrap { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.search-add { flex: none; margin-right: -6px; }
 .paste { min-height: 120px; resize: vertical; }
 
-.import-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
-.import-item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
-.import-item small { display: block; color: var(--text-3); font-size: 13px; }
-.import-item > span:last-child { text-align: right; }
-.import-item.done { opacity: .5; }
 
 .disclose { border: 0; background: transparent; color: var(--text-2); font-weight: 600; padding: 10px 0; margin-bottom: 8px; }
 .disclose::before { content: "+ "; }
@@ -340,6 +338,7 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 .mc.faint, .mc.more { background: var(--surface-2); color: var(--text-2); }
 .mc.pil { background: var(--pilates-tint); color: var(--pilates-ink); }
 .panel-lite { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+.panel-title { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
 .load .hbar-t span { background: var(--resistance); }
 .load .hbar-l { width: 96px; }
 .load .hbar-n { width: 32px; }

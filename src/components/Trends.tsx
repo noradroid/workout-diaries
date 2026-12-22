@@ -186,7 +186,7 @@ function RunningTrends({ acts }: { acts: Acts }) {
   const runs = acts.filter(({ a }) => a.category === "running");
   const paceData = series(runs.flatMap(({ date, a }) => { const p = pace(a); return p ? [{ date, v: p }] : []; }), "day", "avg");
   const dist = series(runs.flatMap(({ date, a }) => (a.distanceKm ? [{ date, v: a.distanceKm }] : [])), "week", "sum");
-  const km = (v: number) => fmtNum(v, 1);
+  const km = (v: number) => fmtNum(v, 3);
   return (
     <>
       <div className="panel">
