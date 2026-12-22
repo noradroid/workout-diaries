@@ -157,6 +157,7 @@ table.acts tr + tr > * { border-top: 1px solid var(--surface-2); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .panel.month { display: flex; flex-direction: column; gap: 12px; }
 .panel.month .legend { margin: 0; }
+.panel.month .mini-seg { align-self: flex-start; }
 .panel.month .bigstats b { font-size: 18px; white-space: nowrap; }
 .split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; }
 .split .running { background: var(--running); } .split .resistance { background: var(--resistance); } .split .pilates { background: var(--pilates); }

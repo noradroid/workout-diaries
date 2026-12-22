@@ -92,6 +92,8 @@ export function Calendar({ workouts: all, onOpen, onLogDay, selected, onSelect }
   }
   const inMonth = workouts.filter((w) => w.date.startsWith(`${y}-${pad(mo + 1)}`));
   const t = totals(inMonth);
+  const monthKey = `${y}-${pad(mo + 1)}`;
+  const anyInMonth = all.some((w) => w.date.startsWith(monthKey));
   const present = CATEGORIES.filter((c) => t.cats[c]);
   const sel = byDay.get(selected) ?? [];
 
@@ -105,17 +107,18 @@ export function Calendar({ workouts: all, onOpen, onLogDay, selected, onSelect }
         <button className="iconbtn" aria-label="Next month" onClick={() => setMonth(new Date(y, mo + 1, 1))}>›</button>
       </div>
 
-      {both && (
-        <div className="seg" role="group" aria-label="Show">
-          {VIEWS.map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}
-        </div>
-      )}
-
-      {t.sessions > 0 && (
+      {anyInMonth && (
         <section className="panel month">
-          <div className="bigstats" style={{ ["--n" as string]: stats.length }}>
-            {stats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}
-          </div>
+          {both && (
+            <div className="mini-seg" role="group" aria-label="Show">
+              {VIEWS.map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}
+            </div>
+          )}
+          {t.sessions > 0 ? (
+            <div className="bigstats" style={{ ["--n" as string]: stats.length }}>
+              {stats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}
+            </div>
+          ) : <div className="muted">No {view === "running" ? "runs" : "resistance"} this month.</div>}
           {present.length > 1 && view === "all" && (
             <>
               <div className="split" aria-hidden>{present.map((c) => <span key={c} className={c} style={{ flex: t.cats[c] }} />)}</div>
