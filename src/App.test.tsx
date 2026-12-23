@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act as reactAct, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Activity, PlanItem, Workout, WorkoutInput } from "./lib/types";
 import { act, ex, runAct, workout } from "./test/fixtures";
@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
     addToPlan: vi.fn(),
     updatePlanItem: vi.fn(),
     removeFromPlan: vi.fn(),
+    savePlanItems: vi.fn(),
   },
 }));
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   h.auth.signOut.mockResolvedValue({ error: null });
   h.auth.signInWithIdToken.mockImplementation(async () => { h.session = { user: { id: "u1" } }; return { error: null }; });
   sessionStorage.clear();
+  localStorage.clear();
   db = [];
   h.api.listWorkouts.mockImplementation(async () => db.map((w) => ({ ...w })));
   h.api.saveWorkout.mockImplementation(async (w: WorkoutInput) => {
@@ -136,6 +138,177 @@ describe("sign in", () => {
     await ready();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(h.auth.signOut).toHaveBeenCalled();
+  });
+});
+
+describe("without an account", () => {
+  const A = { id: "u1", email: "a@example.test" };
+  const B = { id: "u2", email: "b@example.test" };
+  /** Makes auth behave: sign-in and sign-out reach the app through onAuthStateChange. */
+  const liveAuth = () => {
+    let notify: (e: string, s: unknown) => void = () => {};
+    h.auth.onAuthStateChange.mockImplementation((cb) => { notify = cb; return { data: { subscription: { unsubscribe: vi.fn() } } }; });
+    h.auth.signOut.mockImplementation(async () => { h.session = null; notify("SIGNED_OUT", null); return { error: null }; });
+    return (user: unknown) => reactAct(() => { h.session = { user }; notify("SIGNED_IN", h.session); });
+  };
+  const log = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    const dialog = await openComposer(user);
+    await user.click(within(dialog).getByRole("button", { name: "Paste a list" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Workout as text" }), `3 ${name} x 10`);
+    await user.click(within(dialog).getByRole("button", { name: "Add these" }));
+    await user.click(saveButton(dialog));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  };
+  const stored = () => JSON.parse(localStorage.getItem("wd-local") ?? "null");
+  const belongsTo = (owner: unknown, ...ws: Workout[]) =>
+    localStorage.setItem("wd-local", JSON.stringify({ owner, workouts: ws, plan: [], changed: [], deletedWorkouts: [], deletedPlan: [] }));
+
+  it("logs on this device, survives a reload, then saves to the account on sign-in", async () => {
+    h.session = null;
+    let signIn = liveAuth();
+    const { user, unmount } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Use without signing in" }));
+    expect(await screen.findByText(/Saved on this device only/)).toBeInTheDocument();
+    await log(user, "squat");
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+    expect(stored().workouts).toHaveLength(1);
+
+    unmount();
+    signIn = liveAuth();
+    render(<App />);
+    expect(await screen.findByText("1 session")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
+    signIn(A);
+    expect(await screen.findByText("1 workout saved to your account")).toBeInTheDocument();
+    expect(db).toHaveLength(1);
+    await waitFor(() => expect(stored()).toMatchObject({ owner: A, changed: [], workouts: [{ id: db[0].id }] }));
+  });
+
+  it("keeps the latest diary after signing out and syncs changes on the next sign-in", async () => {
+    h.session = { user: A };
+    const signIn = liveAuth();
+    db = [workout({ id: "x", title: "Leg day", activities: [ex("Squat")] })];
+    const { user } = await setup();
+    await screen.findByRole("button", { name: "Leg day" });
+    db = [{ ...db[0], title: "Renamed on another device" }];
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText(/will sync when you sign in again as a@example.test/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Renamed on another device" })).toBeInTheDocument();
+
+    await log(user, "bench press");
+    expect(db).toHaveLength(1);
+    signIn(A);
+    expect(await screen.findByText("1 workout saved to your account")).toBeInTheDocument();
+    expect(db).toHaveLength(2);
+  });
+
+  it("asks before removing another account's diary, and signing out keeps it", async () => {
+    belongsTo(A, workout({ title: "Leg day", activities: [ex("Squat")] }));
+    h.session = { user: B };
+    liveAuth();
+    const { user } = await setup();
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask).toHaveTextContent(/\(1 workout\) belongs to a@example.test, so it can't sync to b@example.test/);
+    expect(ask).toHaveFocus();
+    expect(stored().owner).toEqual(A);
+    expect(h.api.listWorkouts).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole("button", { name: "Sign out and keep it" }));
+    expect(await screen.findByRole("button", { name: "Leg day" })).toBeInTheDocument();
+    expect(stored().owner).toEqual(A);
+  });
+
+  it("removes another account's diary only when told to", async () => {
+    belongsTo(A, workout({ title: "Leg day", activities: [ex("Squat")] }));
+    h.session = { user: B };
+    db = [workout({ title: "B's run", activities: [runAct(5, 1500)] })];
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Remove it and continue" }));
+    expect(stored().owner).toEqual(A);
+    await user.click(screen.getByRole("button", { name: "Tap again to remove it for good" }));
+    expect(await screen.findByRole("button", { name: "B's run" })).toBeInTheDocument();
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+    await waitFor(() => expect(stored()).toMatchObject({ owner: B, workouts: [{ title: "B's run" }] }));
+  });
+
+  it("overwrites the account after a second tap", async () => {
+    belongsTo(A, workout({ title: "Leg day", activities: [ex("Squat")] }));
+    h.session = { user: B };
+    db = [workout({ title: "B's run", activities: [runAct(5, 1500)] })];
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Overwrite my account with it" }));
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Tap again to replace everything in b@example.test" }));
+    expect(await screen.findByRole("button", { name: "Leg day" })).toBeInTheDocument();
+    expect(db.map((w) => w.title)).toEqual(["Leg day"]);
+  });
+
+  it("offers to retry when saving to the account fails", async () => {
+    localStorage.setItem("wd-local", JSON.stringify({ owner: null, workouts: [workout({ id: "g", title: "Leg day", activities: [ex("Squat")] })], plan: [], changed: ["g"] }));
+    h.session = { user: A };
+    h.api.saveWorkout.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const { user } = await setup();
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Failed to fetch");
+    expect(stored().workouts).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Leg day" })).toBeInTheDocument();
+    expect(db).toHaveLength(1);
+  });
+
+  it("mentions queued exercises when asking", async () => {
+    localStorage.setItem("wd-local", JSON.stringify({ owner: A, workouts: [], plan: [{ id: "p", createdAt: "", activity: ex("Squat") }] }));
+    h.session = { user: B };
+    await setup();
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("(0 workouts and 1 queued exercise)");
+  });
+
+  it("keeps an open draft when sign-in arrives, then syncs it", async () => {
+    h.session = null;
+    const signIn = liveAuth();
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Use without signing in" }));
+    await screen.findByText("Your diary is empty");
+    const dialog = await openComposer(user);
+    await user.click(within(dialog).getByRole("button", { name: "Paste a list" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Workout as text" }), "3 squat x 10");
+    signIn(A);
+    await user.click(within(dialog).getByRole("button", { name: "Add these" }));
+    await user.click(saveButton(dialog));
+    expect(await screen.findByText("1 workout saved to your account")).toBeInTheDocument();
+    expect(db).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("does not empty the device's next-workout list when the account's fails to load", async () => {
+    const plan = [{ id: "p", createdAt: "", activity: ex("Squat") }];
+    localStorage.setItem("wd-local", JSON.stringify({ owner: A, workouts: [], plan }));
+    h.session = { user: A };
+    db = [workout({ title: "Leg day", activities: [ex("Squat")] })];
+    h.api.listPlan.mockRejectedValue(new Error("offline"));
+    await setup();
+    await screen.findByRole("button", { name: "Leg day" });
+    await waitFor(() => expect(stored().workouts).toHaveLength(1));
+    expect(stored().plan).toEqual(plan);
+  });
+
+  it("stays signed in and says so when signing out fails", async () => {
+    h.session = { user: A };
+    h.auth.signOut.mockResolvedValue({ error: { message: "Failed to fetch" } });
+    const { user } = await setup();
+    await ready();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText("Couldn't sign out: Failed to fetch")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  });
+
+  it("can be chosen again after the device diary is gone", async () => {
+    h.session = null;
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Use without signing in" }));
+    await user.click(await screen.findByRole("button", { name: "Sign in" }));
+    localStorage.clear();
+    await user.click(screen.getByRole("button", { name: "Back to your diary" }));
+    expect(await screen.findByText("Your diary is empty")).toBeInTheDocument();
   });
 });
 

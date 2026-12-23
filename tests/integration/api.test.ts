@@ -12,6 +12,14 @@ const admin = createClient(url, serviceKey, { db: { schema: "workout" }, auth: {
 const { supabase } = await import("../../src/lib/supabase");
 const api = await import("../../src/lib/api");
 
+// Node has no localStorage; the diary kept on the device needs one.
+const stored = new Map<string, string>();
+globalThis.localStorage = {
+  getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { stored.set(k, v); }, removeItem: (k: string) => { stored.delete(k); },
+} as unknown as Storage;
+const local = await import("../../src/lib/localStore");
+const { syncLocal } = await import("../../src/lib/sync");
+
 const password = "integration-test-pw-1";
 const users: { id: string; email: string }[] = [];
 
@@ -129,6 +137,38 @@ describe("another user", () => {
     await signIn(alice.email);
     const after = await api.listWorkouts();
     expect(after.find((w) => w.id === aliceRun.id)).toMatchObject({ title: aliceRun.title });
+  });
+});
+
+describe("a diary kept on the device", () => {
+  it("merges into an account, then syncs edits, and can overwrite a second account", async () => {
+    const carol = await makeUser("carol");
+    const dave = await makeUser("dave");
+    await local.saveWorkout(base({ title: "guest", activities: [act("resistance", "Squat", { sets: 3 })] }));
+    await local.addToPlan([act("resistance", "Lunge")]);
+    await signIn(carol.email);
+    await syncLocal(carol.id);
+    const [w] = await api.listWorkouts();
+    expect(w.title).toBe("guest");
+    const plan = await api.listPlan();
+    expect(plan.map((p) => p.activity.name)).toEqual(["Lunge"]);
+
+    local.mirrorLocal(carol, [w], plan);
+    await local.saveWorkout({ ...w, title: "edited" });
+    await local.updatePlanItem(plan[0].id, act("resistance", "Lunge", { sets: 4 }));
+    await syncLocal(carol.id);
+    expect((await api.listWorkouts()).map((x) => [x.id, x.title])).toEqual([[w.id, "edited"]]);
+    expect((await api.listPlan()).map((p) => [p.id, p.activity.sets])).toEqual([[plan[0].id, 4]]);
+
+    local.mirrorLocal(carol, await api.listWorkouts(), await api.listPlan());
+    await signIn(dave.email);
+    await api.saveWorkout(base({ title: "dave's", activities: [act("resistance", "Row")] }));
+    await expect(syncLocal(dave.id)).rejects.toThrow();
+    await syncLocal(dave.id, { overwrite: true });
+    expect((await api.listWorkouts()).map((x) => x.title)).toEqual(["edited"]);
+    expect(await api.listPlan()).toHaveLength(1);
+    await signIn(carol.email);
+    expect((await api.listWorkouts()).map((x) => x.title)).toEqual(["edited"]);
   });
 });
 

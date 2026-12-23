@@ -18,6 +18,13 @@ export async function addToPlan(activities: Activity[]): Promise<void> {
   if (error) throw error;
 }
 
+/** Adds or replaces items under their own ids, keeping when they were queued. */
+export async function savePlanItems(items: PlanItem[]): Promise<void> {
+  const { error } = await supabase.from("planned_activities")
+    .upsert(items.map((p) => ({ id: p.id, activity: p.activity, created_at: p.createdAt })));
+  if (error) throw error;
+}
+
 export async function updatePlanItem(id: string, activity: Activity): Promise<void> {
   if (BACKEND === "artifact") return artifact.updatePlanItem(id, activity);
   const { error } = await supabase.from("planned_activities").update({ activity }).eq("id", id);

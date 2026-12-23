@@ -2,6 +2,8 @@
 
 Log running, resistance and pilates workouts, see them on a month calendar, and track trends (reps, weight, volume, hold time, pace, distance).
 
+Works without an account (the diary stays in the browser); signing in saves it to one.
+
 Vite + React + TypeScript on Vercel. Supabase for Google sign-in and Postgres. There is no server code: the browser talks to Supabase directly, and row level security keeps each user's rows private.
 
 ## Layout
@@ -17,8 +19,9 @@ supabase/
 src/
   lib/        api (Supabase calls), types, formatting, paste parser, GPX/TCX parser, trend maths,
               muscles (per-exercise muscle guesses and load, resistance only), summary (headlines, week totals,
-              last time, highlights), artifactStore (storage for the artifact build)
-  components/ Feed, Calendar, Trends, Detail (one workout), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
+              last time, highlights), artifactStore (storage for the artifact build),
+              localStore (the diary in this browser), sync (sends it to the account on sign-in)
+  components/ SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
               Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
@@ -88,6 +91,19 @@ Setup:
 
 
 **Local dev sign-in.** `npm run dev:local` runs the dev server against the local stack. The login screen then also shows **Dev sign-in (local)**, which signs in with email and password as `dev@workout-diaries.test` and creates that user on first use. The button only appears on the dev server (`import.meta.env.DEV`, so production builds leave it out) and only when `VITE_SUPABASE_URL` is `localhost` or `127.0.0.1`. It is a real Supabase user, so RLS works exactly as in production. `db:reset` deletes the user, and the next click creates it again.
+
+## Without an account
+
+**Use without signing in** keeps the diary in `localStorage` (`wd-local`, see `src/lib/localStore.ts`). While signed in, the same entry holds a copy of the account's diary, so signing out carries on from the latest state. The entry records which account it belongs to and what changed since the last sync. On sign-in (`src/lib/sync.ts`, `SyncGate`):
+
+| Diary on this device | What happens |
+|---|---|
+| Never in an account | Added to the account automatically, next to what is already there. Runs the account already imported and exercises already on its next-workout list are skipped |
+| Belongs to the account signing in | Only the changes made while signed out are sent. They win over edits to the same workout from another device |
+| Belongs to a different account | Asks first: sign out and keep it, overwrite the signed-in account with it, or remove it and continue |
+| Couldn't be saved | Stays on the device. Asks: try again, sign out and keep it, or remove it and continue |
+
+The local diary is cleared only after everything is saved or the user chooses to remove it. Overwriting deletes the account's old entries only after every local one is saved. The diary stays readable in the browser after signing out, which matters on shared computers.
 
 ## Tests
 

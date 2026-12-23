@@ -3,7 +3,8 @@ import type { Session } from "@supabase/auth-js";
 import { supabase } from "./lib/supabase";
 import { completeGoogleSignIn, devSignInEnabled, signInAsDevUser, signInWithGoogle } from "./lib/auth";
 import { BACKEND } from "./lib/backend";
-import { addToPlan, deleteWorkout, listPlan, listWorkouts, removeFromPlan, saveWorkout, updatePlanItem } from "./lib/api";
+import * as api from "./lib/api";
+import * as local from "./lib/localStore";
 import type { Activity, PlanItem, Workout, WorkoutInput } from "./lib/types";
 import { nameKey, sortWorkouts, todayStr } from "./lib/format";
 import { Feed } from "./components/Feed";
@@ -11,6 +12,7 @@ import { Calendar } from "./components/Calendar";
 import { Trends } from "./components/Trends";
 import { Composer, blankInput } from "./components/Composer";
 import { Detail } from "./components/Detail";
+import { SyncGate } from "./components/SyncGate";
 
 type View = "diary" | "calendar" | "trends";
 const VIEWS: [View, string, string][] = [
@@ -26,32 +28,52 @@ const parseHash = (): { view: View; open: string | null } => {
 };
 
 export default function App() {
-  return BACKEND === "artifact" ? <Diary /> : <SupabaseApp />;
+  return BACKEND === "artifact" ? <Diary store={api} /> : <SupabaseApp />;
 }
 
 function SupabaseApp() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [authErr, setAuthErr] = useState("");
+  const [login, setLogin] = useState(false);
+  const [drafting, setDrafting] = useState(false); // a workout is being written in the signed-out diary
+  const [, setSkips] = useState(0); // re-renders once the local diary exists
 
   useEffect(() => {
-    let live = true;
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    let live = true, settled = false;
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+      if (s) { setLogin(false); setAuthErr(""); }
+      if (s || settled) setSession(s); // "no session" isn't final until a sign-in on this page load has finished
+    });
     (async () => {
       const err = await completeGoogleSignIn();
       if (!live) return;
       if (err) setAuthErr(err);
       const { data: d } = await supabase.auth.getSession();
+      settled = true;
       if (live) setSession(d.session);
     })();
     return () => { live = false; data.subscription.unsubscribe(); };
   }, []);
 
   if (session === undefined) return <div className="center muted">Loading</div>;
-  if (!session) return <Login initialError={authErr} />;
-  return <Diary />;
+  if (session && !drafting) { // a sign-in from another tab waits for the draft, which then syncs too
+    const user: local.Owner = { id: session.user.id, email: session.user.email ?? "" };
+    return (
+      <SyncGate key={user.id} user={user} onSignOut={signOut}>
+        {(notice) => <Diary store={api} user={user} notice={notice} />}
+      </SyncGate>
+    );
+  }
+  const saved = local.readLocal();
+  if (!drafting && (!saved || login || authErr)) {
+    return <Login initialError={authErr} hasDiary={!!saved} onSkip={() => { local.startLocal(); setAuthErr(""); setLogin(false); setSkips((n) => n + 1); }} />;
+  }
+  return <Diary store={local} guest={{ owner: saved?.owner ?? null, onSignIn: () => setLogin(true) }} onDrafting={setDrafting} />;
 }
 
-function Login({ initialError = "" }: { initialError?: string }) {
+const signOut = async () => (await supabase.auth.signOut()).error?.message ?? null;
+
+function Login({ initialError, hasDiary, onSkip }: { initialError: string; hasDiary: boolean; onSkip: () => void }) {
   const [err, setErr] = useState(initialError);
   return (
     <div className="center login">
@@ -67,32 +89,77 @@ function Login({ initialError = "" }: { initialError?: string }) {
           try { const e = await signInAsDevUser(); if (e) setErr(e); } catch (e) { setErr((e as Error).message); }
         }}>Dev sign-in (local)</button>
       )}
+      <button className="btn ghost" onClick={() => {
+        try { onSkip(); } catch (e) { setErr((e as Error).message); }
+      }}>{hasDiary ? "Back to your diary" : "Use without signing in"}</button>
+      {!hasDiary && <p className="hint">Without an account, your diary is saved on this device only. Sign in any time to save it to your account.</p>}
       {err && <div className="banner err">{err}</div>}
     </div>
   );
 }
 
-function Diary() {
+type Store = Pick<typeof api, "listWorkouts" | "saveWorkout" | "deleteWorkout" | "listPlan" | "addToPlan" | "updatePlanItem" | "removeFromPlan">;
+interface DiaryProps {
+  store: Store;
+  user?: local.Owner; // signed in: the diary is also copied to this device
+  guest?: { owner: local.Owner | null; onSignIn: () => void }; // signed out: the diary on this device
+  notice?: string;
+  onDrafting?: (open: boolean) => void;
+}
+
+function Diary({ store, user, guest, notice = "", onDrafting }: DiaryProps) {
+  const { listWorkouts, saveWorkout, deleteWorkout, listPlan, addToPlan, updatePlanItem, removeFromPlan } = store;
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false); // at least one load worked
+  const [planLoaded, setPlanLoaded] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState("");
   const [route, setRoute] = useState(parseHash);
   const [calSel, setCalSel] = useState(todayStr());
   const [draft, setDraft] = useState<WorkoutInput | null>(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(notice);
   const [plan, setPlan] = useState<PlanItem[]>([]);
   const [fromPlan, setFromPlan] = useState<string[]>([]); // plan items pulled into the open draft
   const { view, open } = route;
 
   const reload = useCallback(async () => {
     try {
-      const [ws, pl] = await Promise.all([listWorkouts(), listPlan().catch(() => [] as PlanItem[])]);
-      setWorkouts(ws); setPlan(pl); setError("");
+      const [ws, pl] = await Promise.all([listWorkouts(), listPlan().catch(() => null)]);
+      setWorkouts(ws); setError("");
+      if (pl) { setPlan(pl); setPlanLoaded(true); }
+      setLoaded(true);
     }
     catch (e) { setError((e as Error).message); }
     finally { setLoading(false); }
-  }, []);
+  }, [listWorkouts, listPlan]);
   useEffect(() => { reload(); }, [reload]);
+
+  // Signed in: keep this device's copy current, so a sign-out or expired session carries on from here.
+  const userId = user?.id, email = user?.email ?? "";
+  useEffect(() => { if (userId && loaded) local.mirrorLocal({ id: userId, email }, workouts, planLoaded ? plan : null); }, [userId, email, loaded, planLoaded, workouts, plan]);
+  const leave = async (user: local.Owner) => {
+    setLeaving(true);
+    try {
+      // Offline, requests keep retrying for a while; don't make signing out wait for that.
+      const late = new Promise<null>((r) => setTimeout(() => r(null), 3000));
+      const latest = await Promise.race([Promise.all([listWorkouts(), listPlan().catch(() => null)]), late]);
+      if (latest) local.mirrorLocal(user, ...latest);
+    } catch { /* keep the copy from the last load */ }
+    const err = await signOut();
+    setLeaving(false);
+    if (err) setToast(`Couldn't sign out: ${err}`);
+  };
+  const isDrafting = !!draft;
+  useEffect(() => { onDrafting?.(isDrafting); }, [onDrafting, isDrafting]);
+  // Signed out: pick up changes made in other tabs.
+  const isGuest = !!guest;
+  useEffect(() => {
+    if (!isGuest) return;
+    const on = (e: StorageEvent) => { if (e.key === local.LOCAL_KEY) reload(); };
+    addEventListener("storage", on);
+    return () => removeEventListener("storage", on);
+  }, [isGuest, reload]);
 
   useEffect(() => {
     const on = () => setRoute(parseHash());
@@ -114,7 +181,7 @@ function Diary() {
     if (!fresh.length) { setToast("Already in your next workout"); return; }
     try {
       await addToPlan(fresh);
-      setPlan(await listPlan());
+      setPlan(await listPlan()); setPlanLoaded(true);
       setToast(fresh.length === 1 ? `${fresh[0].name} added to next workout` : `${fresh.length} exercises added to next workout`);
     } catch (e) { setToast((e as Error).message); }
   };
@@ -141,8 +208,17 @@ function Diary() {
     <div className="app">
       <header className="top">
         <div className="brand">workout diaries</div>
-        {BACKEND === "supabase" && <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>}
+        {user && <button className="link" disabled={leaving} onClick={() => leave(user)}>{leaving ? "Signing out" : "Sign out"}</button>}
+        {guest && <button className="link" onClick={guest.onSignIn}>Sign in</button>}
       </header>
+
+      {guest && (
+        <div className="banner">
+          {guest.owner
+            ? `Signed out. Changes are saved on this device and will sync when you sign in again as ${guest.owner.email || "the same account"}.`
+            : "Saved on this device only. Sign in to save it to your account."}
+        </div>
+      )}
 
       {error && <div className="banner err">Couldn't load your diary: {error} <button className="link" onClick={reload}>Retry</button></div>}
 
