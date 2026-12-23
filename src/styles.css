@@ -269,6 +269,32 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 .dx-last .up { color: var(--up); font-weight: 600; }
 .detail-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 
+.detail-tools { display: flex; gap: 8px; }
+
+/* sharing: the sheet, and the public page behind a link */
+.sheet.share { height: auto; max-height: calc(96dvh - env(safe-area-inset-top)); }
+.sheet.share:focus { outline: none; }
+.share .panel { margin-bottom: 12px; }
+.share-lead { margin: 0 0 14px; color: var(--text-2); font-size: 15px; }
+.person { display: flex; align-items: center; gap: 12px; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--surface-2); color: var(--text-2); font-weight: 700; font-size: 18px; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.person-txt { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.person-txt small { font-size: 13px; color: var(--text-3); }
+.switches { display: flex; flex-direction: column; gap: 6px; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; }
+.switch span { display: flex; flex-direction: column; }
+.switch b { font-size: 15px; font-weight: 600; }
+.switch small { font-size: 13px; color: var(--text-3); }
+.switch input { appearance: none; flex: none; width: 46px; height: 28px; margin: 0; border-radius: 999px; background: var(--text-3); position: relative; cursor: pointer; transition: background .15s; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
+.switch input:checked { background: var(--up); }
+.switch input:checked::after { transform: translateX(18px); }
+.app.shared { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.shared a.brand { color: inherit; text-decoration: none; }
+.shared-cta { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
+
 /* composer sheet */
 .scrim { position: fixed; inset: 0; background: #0006; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--bg); width: 100%; max-width: 640px; height: 96dvh; display: flex; flex-direction: column; border-radius: 18px 18px 0 0; overflow: hidden; }

@@ -11,6 +11,7 @@ const admin = createClient(url, serviceKey, { db: { schema: "workout" }, auth: {
 // The app's singleton client and API, loaded after env.ts has pointed them at the local stack.
 const { supabase } = await import("../../src/lib/supabase");
 const api = await import("../../src/lib/api");
+const share = await import("../../src/lib/share");
 
 // Node has no localStorage; the diary kept on the device needs one.
 const stored = new Map<string, string>();
@@ -169,6 +170,38 @@ describe("a diary kept on the device", () => {
     expect(await api.listPlan()).toHaveLength(1);
     await signIn(carol.email);
     expect((await api.listWorkouts()).map((x) => x.title)).toEqual(["edited"]);
+  });
+});
+
+describe("share links", () => {
+  it("open signed out with only the agreed details, follow changes, and stop when turned off", async () => {
+    const erin = await makeUser("erin");
+    await signIn(erin.email);
+    const id = await api.saveWorkout(base({ title: "Shared", notes: "private", activities: [act("resistance", "Squat", { sets: 3, weightKg: 6.5, note: "sore" })] }));
+    expect(await share.getShare(id)).toBeNull();
+    const link = await share.saveShare(id, { name: null, photo: null, showNotes: false });
+    expect(await share.getShare(id)).toEqual(link);
+
+    await supabase.auth.signOut();
+    const key = link.id.replace(/-/g, ""); // as in the URL
+    const seen = await share.getSharedWorkout(key);
+    expect(seen).toMatchObject({ name: null, photo: null, w: { title: "Shared", notes: "", activities: [act("resistance", "Squat", { sets: 3, weightKg: 6.5 })] } });
+    expect(JSON.stringify(seen)).not.toMatch(new RegExp(`${erin.id}|${id}|private|sore`));
+    await expect(share.getShare(id)).rejects.toMatchObject({ code: "42501" });
+
+    await signIn(bob.email);
+    expect(await share.getSharedWorkout(key)).toMatchObject({ w: { title: "Shared" } });
+    expect(await share.getShare(id)).toBeNull();
+    await expect(share.saveShare(id, { name: "Bob", photo: null, showNotes: true })).rejects.toBeTruthy();
+    await expect(share.saveShare(id, { name: "Bob", photo: null, showNotes: true }, link.id)).rejects.toThrow("turned off");
+    await share.stopSharing(link.id); // RLS filters the row out: no effect
+
+    await signIn(erin.email);
+    expect((await share.saveShare(id, { name: "Erin", photo: null, showNotes: true }, link.id)).id).toBe(link.id);
+    expect(await share.getSharedWorkout(key)).toMatchObject({ name: "Erin", w: { notes: "private", activities: [{ note: "sore" }] } });
+    await share.stopSharing(link.id);
+    expect(await share.getSharedWorkout(key)).toBeNull();
+    expect((await share.saveShare(id, { name: null, photo: null, showNotes: false })).id).not.toBe(link.id);
   });
 });
 

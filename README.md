@@ -20,8 +20,9 @@ src/
   lib/        api (Supabase calls), types, formatting, paste parser, GPX/TCX parser, trend maths,
               muscles (per-exercise muscle guesses and load, resistance only), summary (headlines, week totals,
               last time, highlights), artifactStore (storage for the artifact build),
-              localStore (the diary in this browser), sync (sends it to the account on sign-in)
-  components/ SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
+              localStore (the diary in this browser), sync (sends it to the account on sign-in),
+              share (share links)
+  components/ SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout; WorkoutView is its read-only part), ShareSheet, SharedWorkout (the public page), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
               Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
@@ -44,7 +45,7 @@ Everything lives in its own Postgres schema, `workout` (nothing in `public`). Th
 
   So one workout can mix types (a run then some lifts). `weight_kg` is total load, so 2 × 3kg dumbbells is 6. `primary_muscles` / `secondary_muscles` record what an activity trains (a primary muscle counts 1 per set, a secondary one 0.5); empty means "not set", and the app guesses from the name (`src/lib/muscles.ts`). A `(workout_id, user_id)` foreign key to `workouts (id, user_id)` guarantees an activity always has the same owner as its workout; `user_id` is kept on the row so RLS needs no join.
 - `save_workout(p jsonb)`: inserts or updates a workout and replaces its activities in one transaction. Integer fields are rounded, blank activity names skipped.
-- Check constraints enforce the allowed `category` / `time_of_day` / `source` values, difficulty 1–10 and non-negative numbers. `anon` has no access; `authenticated` gets only the privileges the app uses.
+- Check constraints enforce the allowed `category` / `time_of_day` / `source` values, difficulty 1–10 and non-negative numbers. `anon` has no table access and can only call `shared_workout` ([Sharing](#sharing-a-workout)); `authenticated` gets only the privileges the app uses.
 - `source_ref` + a partial unique index stop the same GPX/TCX run being imported twice.
 
 ## Setup
@@ -104,6 +105,23 @@ Setup:
 | Couldn't be saved | Stays on the device. Asks: try again, sign out and keep it, or remove it and continue |
 
 The local diary is cleared only after everything is saved or the user chooses to remove it. Overwriting deletes the account's old entries only after every local one is saved. The diary stays readable in the browser after signing out, which matters on shared computers.
+
+## Sharing a workout
+
+**Share** on a workout makes a link (`/s/<id>`) that anyone can open without an account. The owner needs one: a diary kept only on the device can't be linked to.
+
+| Detail | On the link |
+|---|---|
+| Name | Hidden ("Anonymous") unless turned on. Starts as the Google name and can be edited |
+| Google photo | Only if turned on, and only with the name |
+| Notes (workout and exercises) | Only if turned on |
+| Title, date, time of day, duration, effort, exercises and numbers | Always |
+| Email, account and workout ids, exact start time of imported runs | Never |
+
+- The link shows the workout as it is now, so later edits appear. **Turn off link** or deleting the workout stops it; sharing again makes a new link.
+- One row in `workout_shares` per shared workout. Its random id is the link's secret, always made by the database.
+- Visitors call `shared_workout(id)`, the only thing `anon` can do. It leaves hidden details out of the response, so they never reach the visitor's browser. **A new workout column is not shared until it is added there.**
+- Code: `src/lib/share.ts`, `ShareSheet`, `SharedWorkout` (the public page). `vercel.json` keeps `/s/` pages out of search engines. The artifact build has no sharing.
 
 ## Tests
 

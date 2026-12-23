@@ -13,6 +13,9 @@ import { Trends } from "./components/Trends";
 import { Composer, blankInput } from "./components/Composer";
 import { Detail } from "./components/Detail";
 import { SyncGate } from "./components/SyncGate";
+import { ShareSheet } from "./components/ShareSheet";
+import { SharedWorkout } from "./components/SharedWorkout";
+import { profileOf, shareIdFrom, type Profile } from "./lib/share";
 
 type View = "diary" | "calendar" | "trends";
 const VIEWS: [View, string, string][] = [
@@ -28,7 +31,9 @@ const parseHash = (): { view: View; open: string | null } => {
 };
 
 export default function App() {
-  return BACKEND === "artifact" ? <Diary store={api} /> : <SupabaseApp />;
+  if (BACKEND === "artifact") return <Diary store={api} />;
+  const shareId = shareIdFrom(location.pathname);
+  return shareId != null ? <SharedWorkout id={shareId} /> : <SupabaseApp />;
 }
 
 function SupabaseApp() {
@@ -60,7 +65,7 @@ function SupabaseApp() {
     const user: local.Owner = { id: session.user.id, email: session.user.email ?? "" };
     return (
       <SyncGate key={user.id} user={user} onSignOut={signOut}>
-        {(notice) => <Diary store={api} user={user} notice={notice} />}
+        {(notice) => <Diary store={api} user={user} profile={profileOf(session.user.user_metadata)} notice={notice} />}
       </SyncGate>
     );
   }
@@ -102,12 +107,13 @@ type Store = Pick<typeof api, "listWorkouts" | "saveWorkout" | "deleteWorkout" |
 interface DiaryProps {
   store: Store;
   user?: local.Owner; // signed in: the diary is also copied to this device
+  profile?: Profile; // signed in: the name and photo offered when sharing
   guest?: { owner: local.Owner | null; onSignIn: () => void }; // signed out: the diary on this device
   notice?: string;
   onDrafting?: (open: boolean) => void;
 }
 
-function Diary({ store, user, guest, notice = "", onDrafting }: DiaryProps) {
+function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryProps) {
   const { listWorkouts, saveWorkout, deleteWorkout, listPlan, addToPlan, updatePlanItem, removeFromPlan } = store;
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,7 +127,10 @@ function Diary({ store, user, guest, notice = "", onDrafting }: DiaryProps) {
   const [toast, setToast] = useState(notice);
   const [plan, setPlan] = useState<PlanItem[]>([]);
   const [fromPlan, setFromPlan] = useState<string[]>([]); // plan items pulled into the open draft
+  const [sharing, setSharing] = useState(false);
+  const closeShare = useCallback(() => setSharing(false), []);
   const { view, open } = route;
+  useEffect(() => closeShare(), [open, closeShare]); // Back, or another workout
 
   const reload = useCallback(async () => {
     try {
@@ -225,7 +234,7 @@ function Diary({ store, user, guest, notice = "", onDrafting }: DiaryProps) {
       <main>
         {loading ? <div className="empty small">Loading</div> : open ? (
           detail
-            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onStart={queue} plan={plan} />
+            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onShare={user || guest ? () => setSharing(true) : undefined} onStart={queue} plan={plan} />
             : <div className="empty"><b>Workout not found</b><button className="btn sm" onClick={() => go(view)}>Back</button></div>
         ) : (
           <>
@@ -267,6 +276,7 @@ function Diary({ store, user, guest, notice = "", onDrafting }: DiaryProps) {
           onDelete={async (id) => { await deleteWorkout(id); await reload(); closeDraft(); go(view); setToast("Deleted"); }}
         />
       )}
+      {sharing && detail && <ShareSheet w={detail} profile={profile ?? null} onSignIn={guest?.onSignIn} onClose={closeShare} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

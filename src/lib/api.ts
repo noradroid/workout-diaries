@@ -17,7 +17,7 @@ interface ActivityRow {
   secondary_muscles: string[] | null;
   note: string;
 }
-interface WorkoutRow {
+export interface WorkoutRow {
   id: string;
   date: string;
   time_of_day: string;
@@ -33,7 +33,7 @@ interface WorkoutRow {
 
 const numOrNull = (v: string | number | null) => (v == null ? null : Number(v));
 
-function fromRow(r: WorkoutRow): Workout {
+export function fromRow(r: WorkoutRow): Workout {
   return {
     id: r.id,
     date: r.date,
