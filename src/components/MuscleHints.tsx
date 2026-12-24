@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Activity, Workout } from "../lib/types";
 import { STALE_DAYS, staleMuscles, suggestionToActivity as toActivity, suggestionsFor } from "../lib/stale";
-import { summary } from "../lib/format";
+import { summaries } from "../lib/exercises";
 
 /** Muscles that have gone a while without work, with exercises to add to the next workout. Only once some strength work is logged. */
 export function MuscleHints({ workouts, onStart }: { workouts: Workout[]; onStart: (as: Activity[]) => void }) {
@@ -24,7 +24,7 @@ export function MuscleHints({ workouts, onStart }: { workouts: Workout[]; onStar
           <div className="chips">
             {r.sugg.map((s) => (
               <button key={s.name} className="chip sm" onClick={() => onStart([toActivity(s)])}
-                title={s.known ? `Previous time: ${summary(s.known.last)}. Adds it to your next workout.` : "New exercise. Adds it to your next workout."}>
+                title={s.known ? `Previous time: ${summaries(s.known.lastRows)}. Adds it to your next workout.` : "New exercise. Adds it to your next workout."}>
                 + {s.name}{!s.known && <span className="new-tag">new</span>}
               </button>
             ))}

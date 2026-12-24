@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Activity, Workout } from "../lib/types";
 import { MUSCLES, muscleLoad, musclesOf, type MuscleLoad, type MuscleSet } from "../lib/muscles";
 import { suggestionToActivity, suggestionsFor } from "../lib/stale";
+import { summaries } from "../lib/exercises";
 import { fmtNum, nameKey, summary } from "../lib/format";
 import { BodyMap } from "./BodyMap";
 
@@ -114,7 +115,7 @@ function FullLoad({ load, alsoWorked, activities, workouts, onAdd, addLabel }: {
             <div className="chips">
               {sugg.map((x) => onAdd ? (
                 <button key={x.name} className="chip sm" onClick={() => onAdd(suggestionToActivity(x))}
-                  title={x.known ? `Previous time: ${summary(x.known.last)}` : "New exercise"}>
+                  title={x.known ? `Previous time: ${summaries(x.known.lastRows)}` : "New exercise"}>
                   + {x.name}{!x.known && <span className="new-tag">new</span>}
                 </button>
               ) : <span key={x.name} className="area">{x.name}</span>)}

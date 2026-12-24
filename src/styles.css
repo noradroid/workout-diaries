@@ -230,6 +230,7 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 
 /* fab */
 .fab { position: fixed; right: max(18px, calc(50% - 302px)); bottom: calc(84px + env(safe-area-inset-bottom)); height: 56px; padding: 0 22px 0 18px; border-radius: 28px; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 16px; font-weight: 700; box-shadow: 0 8px 24px #0004; z-index: 6; display: inline-flex; align-items: center; gap: 8px; }
+.fab.start { bottom: calc(150px + env(safe-area-inset-bottom)); padding: 0 22px; background: var(--surface); color: var(--text); border: 1px solid var(--line); }
 .fab path { stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 
 /* trends: highlights, exercise list */
@@ -308,6 +309,34 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 .app.shared { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 .shared a.brand { color: inherit; text-decoration: none; }
 .shared-cta { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
+
+/* workout in progress */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.live-tag { font-size: 12px; font-weight: 700; color: var(--resistance-ink); background: var(--resistance-tint); padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.live-card { border-color: var(--resistance); }
+.live-card h3 { margin-top: 8px; }
+.live-card .sub { margin-bottom: 0; }
+.live-card .panel-head { align-items: center; }
+.live-card .btn, .live form .btn { flex: none; }
+.live-top { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.live-top .back { justify-self: start; }
+.live-time { justify-self: end; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.live-item.done { background: transparent; }
+.live-hit { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; padding: 12px; margin: -12px; min-height: 48px; text-align: left; }
+.live-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+.live-item.done .live-mark { background: var(--up); border-color: var(--up); color: var(--bg); }
+.live-name { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+.live-status { flex: none; max-width: 55%; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
+.live-sets { list-style: none; margin: 0; padding: 0; }
+.live-sets li { border-top: 1px solid var(--line); }
+.live-set { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; border: 0; background: transparent; padding: 0; text-align: left; font-variant-numeric: tabular-nums; }
+.live-set > span:first-child { color: var(--text-2); font-size: 14px; }
+.live-set b { flex: 1; font-weight: 600; }
+.steppers.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.live .mini-seg { align-self: flex-start; }
+.live-end { display: flex; justify-content: center; margin-top: 16px; }
+.live-foot { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 640px; z-index: 6; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.live .panel .row { flex-wrap: wrap; }
 
 /* composer sheet */
 .scrim { position: fixed; inset: 0; background: #0006; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }

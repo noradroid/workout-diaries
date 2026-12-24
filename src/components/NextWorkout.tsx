@@ -3,9 +3,9 @@ import type { Activity, PlanItem } from "../lib/types";
 import { summary } from "../lib/format";
 import { Stepper } from "./Stepper";
 
-/** The exercises queued for your next workout. Tap one to change its amounts; Start pulls them all into a new workout. */
-export function NextWorkout({ plan, onStart, onRemove, onUpdate }: {
-  plan: PlanItem[]; onStart: () => void; onRemove: (id: string) => void; onUpdate: (id: string, a: Activity) => void;
+/** The exercises queued for your next workout. Tap one to change its amounts; Start begins a workout with them all. */
+export function NextWorkout({ plan, live, onStart, onRemove, onUpdate }: {
+  plan: PlanItem[]; live: boolean; /* a workout is in progress */ onStart: () => void; onRemove: (id: string) => void; onUpdate: (id: string, a: Activity) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!plan.length) return null;
@@ -13,7 +13,7 @@ export function NextWorkout({ plan, onStart, onRemove, onUpdate }: {
     <section className="panel next" aria-label="Next workout">
       <div className="panel-head">
         <div><h3>Next workout</h3><div className="sub">{plan.length} exercise{plan.length === 1 ? "" : "s"} to do</div></div>
-        <button className="btn sm primary" onClick={onStart}>Start</button>
+        <button className="btn sm primary" onClick={onStart}>{live ? "Add to workout" : "Start"}</button>
       </div>
       <ul className="next-list">
         {plan.map((p) => (
@@ -29,7 +29,7 @@ export function NextWorkout({ plan, onStart, onRemove, onUpdate }: {
           </li>
         ))}
       </ul>
-      <div className="hint">Tap an exercise to change how much. Starting pulls these into a new workout; they come off this list once you save it.</div>
+      <div className="hint">Tap an exercise to change how much. Each comes off this list once you finish a workout with it.</div>
     </section>
   );
 }

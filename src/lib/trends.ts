@@ -1,5 +1,6 @@
 import type { Activity, Workout } from "./types";
-import { MON, fmtDay, monthKey, nameKey, parseYmd, weekStart } from "./format";
+import { combine, exerciseRows } from "./exercises";
+import { MON, fmtDay, monthKey, parseYmd, weekStart } from "./format";
 
 export type Grain = "day" | "week" | "month";
 export interface Point { key: string; xl: string; tl: string; y: number }
@@ -40,23 +41,23 @@ export function flatActivities(workouts: Workout[]) {
 export interface ExerciseSummary {
   key: string; name: string; count: number;
   hasReps: boolean; hasWeight: boolean; hasDur: boolean;
-  last: Activity; lastDate: string;
-  best: { a: Activity; date: string; volume: number } | null; // most volume in one go; null without reps and weight
+  last: Activity; lastDate: string; // the latest workout with it, as one line to start from
+  lastRows: Activity[]; // the same as logged: a line for each different set
+  best: { rows: Activity[]; date: string; volume: number } | null; // most volume in one workout; null without reps and weight
 }
 /** Resistance exercises, most logged first, with the latest entry of each. */
 export function exerciseIndex(workouts: Workout[]): ExerciseSummary[] {
   const idx = new Map<string, ExerciseSummary>();
-  for (const { date, a } of flatActivities(workouts)) {
-    if (a.category !== "resistance") continue;
-    const k = nameKey(a.name);
-    if (!k) continue;
-    const s = idx.get(k) ?? { key: k, name: a.name, count: 0, hasReps: false, hasWeight: false, hasDur: false, last: a, lastDate: date, best: null };
-    s.name = a.name; s.count++; s.last = a; s.lastDate = date;
-    const volume = METRICS.volume.get(a);
-    if (volume && volume > (s.best?.volume ?? 0)) s.best = { a, date, volume };
-    s.hasReps ||= a.reps != null; s.hasWeight ||= a.weightKg != null; s.hasDur ||= a.durationSec != null;
-    idx.set(k, s);
-  }
+  for (const w of [...workouts].sort((a, b) => a.date.localeCompare(b.date)))
+    for (const [k, rows] of exerciseRows(w)) {
+      const last = combine(rows), name = rows[rows.length - 1].name;
+      const s = idx.get(k) ?? { key: k, name, count: 0, hasReps: false, hasWeight: false, hasDur: false, last, lastDate: w.date, lastRows: rows, best: null };
+      s.name = name; s.count++; s.last = last; s.lastDate = w.date; s.lastRows = rows;
+      const volume = rowsVolume(rows);
+      if (volume > (s.best?.volume ?? 0)) s.best = { rows, date: w.date, volume };
+      s.hasReps ||= rows.some((a) => a.reps != null); s.hasWeight ||= rows.some((a) => a.weightKg != null); s.hasDur ||= rows.some((a) => a.durationSec != null);
+      idx.set(k, s);
+    }
   return [...idx.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
@@ -71,6 +72,7 @@ export const METRICS: Record<MetricKey, { label: string; short: string; agg: Agg
   reps: { label: "Best reps per set", short: "Reps", agg: "max", unit: " reps", get: (a) => a.reps, dp: 0 },
   hold: { label: "Longest hold", short: "Hold", agg: "max", unit: "s", get: (a) => a.durationSec, dp: 0 },
 };
+export const rowsVolume = (rows: Activity[]) => rows.reduce((t, a) => t + (METRICS.volume.get(a) ?? 0), 0);
 export function metricsFor(s: ExerciseSummary): MetricKey[] {
   return (Object.keys(METRICS) as MetricKey[]).filter((k) =>
     k === "volume" ? s.hasWeight && s.hasReps : k === "total" || k === "reps" ? s.hasReps : k === "weight" ? s.hasWeight : s.hasDur,

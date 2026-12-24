@@ -4,7 +4,9 @@ import { SystemBars, SystemBarsStyle, type PluginListenerHandle } from "@capacit
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Preferences } from "@capacitor/preferences";
-import { LOCAL_KEY, nativeCopy } from "./localStore";
+import { LOCAL_KEY } from "./localStore";
+import { nativeCopy } from "./nativeCopy";
+import { SESSION_KEY } from "./session";
 import { supabase } from "./supabase";
 
 /** Where Supabase sends the browser after sign-in. The scheme is registered in AndroidManifest.xml. */
@@ -58,10 +60,12 @@ export async function completeNativeSignIn(): Promise<string | null> {
  * the workout. Every change also goes to Android's own storage, which is therefore never older; it wins at launch.
  */
 async function keepDiary() {
-  nativeCopy.save = (json) => void Preferences.set({ key: LOCAL_KEY, value: json ?? "" }); // "": cleared
-  const { value } = await Preferences.get({ key: LOCAL_KEY });
-  if (value) localStorage.setItem(LOCAL_KEY, value);
-  else if (value === "") localStorage.removeItem(LOCAL_KEY);
+  nativeCopy.save = (key, json) => void Preferences.set({ key, value: json ?? "" }); // "": cleared
+  for (const key of [LOCAL_KEY, SESSION_KEY]) {
+    const { value } = await Preferences.get({ key });
+    if (value) localStorage.setItem(key, value);
+    else if (value === "") localStorage.removeItem(key);
+  }
 }
 
 /** Call before the first render. */

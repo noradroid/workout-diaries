@@ -1,6 +1,7 @@
 import type { Activity, PlanItem, Workout } from "../lib/types";
 import { categoriesOf } from "../lib/types";
-import { fmtDay, fmtNum, relDay } from "../lib/format";
+import { fmtDay, fmtNum, nameKey, relDay } from "../lib/format";
+import { combine, exerciseRows, summaries } from "../lib/exercises";
 import { activeSec, changesFrom, fmtExact, headline, kmOf, lastTime, setsOf, volumeOf, type Stat } from "../lib/summary";
 import { activityCols, kicker, StatRow } from "./WorkoutCard";
 import { muscleLoad } from "../lib/muscles";
@@ -20,6 +21,7 @@ export function WorkoutView({ w, workouts, plan = [], onStart }: Props) {
   const cats = categoriesOf(w);
   const { load, alsoWorked } = muscleLoad(w.activities);
   const sec = activeSec(w);
+  const exercises = exerciseRows(w);
   const stats: Stat[] = [
     sec != null ? { value: fmtExact(sec), label: "duration" } : null,
     w.difficulty ? { value: String(w.difficulty), unit: "/10", label: "effort" } : null,
@@ -51,9 +53,11 @@ export function WorkoutView({ w, workouts, plan = [], onStart }: Props) {
           <ul className="dx">
             {w.activities.map((a, i) => {
               const [m, r] = activityCols(a);
-              const prev = lastTime(workouts ?? [], w, a);
-              const changes = prev ? changesFrom(prev.a, a) : [];
-              const [pm, pr] = prev ? activityCols(prev.a) : ["", ""];
+              // An exercise with several lines is compared once, as a whole, under its last one.
+              const lines = a.category === "resistance" ? exercises.get(nameKey(a.name)) ?? [a] : [a];
+              const last = lines[lines.length - 1] === a;
+              const prev = last ? lastTime(workouts ?? [], w, a) : null;
+              const changes = prev ? changesFrom(prev.rows, lines) : [];
               return (
                 <li key={i}>
                   <div className="dx-top">
@@ -62,14 +66,14 @@ export function WorkoutView({ w, workouts, plan = [], onStart }: Props) {
                   </div>
                   {prev && (
                     <div className="dx-last">
-                      <span>Previous time: {[pm, pr].filter(Boolean).join(" · ") || "no numbers"} · {fmtDay(prev.date)}</span>
+                      <span>Previous time: {summaries(prev.rows) || "no numbers"} · {fmtDay(prev.date)}</span>
                       <span className="dx-ch">
                         {changes.length ? changes.map((c) => <span key={c.text} className={c.up ? "up" : "down"}>{c.text}</span>) : "same"}
                       </span>
                     </div>
                   )}
                   {a.note && <div className="dx-last"><span>{a.note}</span></div>}
-                  {onStart && a.category === "resistance" && <QueueButton activity={a} plan={plan} onQueue={onStart} />}
+                  {onStart && last && a.category === "resistance" && <QueueButton activity={combine(lines)} plan={plan} onQueue={onStart} />}
                 </li>
               );
             })}

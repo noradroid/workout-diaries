@@ -79,7 +79,7 @@ describe("lastTime and changesFrom", () => {
   const ws = [old, mid, cur, later];
 
   it("finds the most recent earlier session of the same exercise", () => {
-    expect(lastTime(ws, cur, cur.activities[0])).toMatchObject({ date: "2026-12-13", a: { reps: 14 } });
+    expect(lastTime(ws, cur, cur.activities[0])).toMatchObject({ date: "2026-12-13", rows: [{ reps: 14 }] });
     expect(lastTime(ws, old, old.activities[0])).toBeNull();
     expect(lastTime(ws, cur, cur.activities[1])).toBeNull();
   });
@@ -97,7 +97,7 @@ describe("lastTime and changesFrom", () => {
     [ex("a", { sets: 3, reps: 10, weightKg: 6 }), ex("a", { sets: 2, reps: 10, weightKg: 8 }), ["▲ 2 kg", "▼ 10 reps"]],
     [ex("a", { sets: 2, durationSec: 30 }), ex("a", { sets: 3, durationSec: 30 }), ["▲ 30s"]],
   ])("change %#", (p, c, texts) => {
-    const ch = changesFrom(p, c);
+    const ch = changesFrom([p], [c]);
     expect(ch.map((x) => x.text)).toEqual(texts);
     for (const x of ch) expect(x.up).toBe(x.text.startsWith("▲"));
   });

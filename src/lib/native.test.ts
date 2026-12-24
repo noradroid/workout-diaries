@@ -27,6 +27,7 @@ vi.mock("@capacitor/app", () => ({
 import { completeGoogleSignIn, signInWithGoogle } from "./auth";
 import { clearLocal, listWorkouts, LOCAL_KEY, readLocal, saveWorkout, startLocal } from "./localStore";
 import { initNative, NATIVE_REDIRECT } from "./native";
+import { loadSession, newSession, storeSession } from "./session";
 import { workout } from "../test/fixtures";
 
 const fire = (name: string, e: Partial<Parameters<Handler>[0]>) => (h.on[name] as Handler | undefined)?.(e as Parameters<Handler>[0]);
@@ -116,6 +117,17 @@ describe("the diary's second copy", () => {
     localStorage.setItem(LOCAL_KEY, stale);
     await initNative();
     expect((await listWorkouts()).map((w) => w.id)).toEqual(["w-new"]);
+  });
+
+  it("restores the workout in progress too", async () => {
+    await initNative();
+    storeSession("", newSession("evening", []));
+    localStorage.clear();
+    await initNative();
+    expect(loadSession("")).not.toBeNull();
+    storeSession("", null);
+    await initNative();
+    expect(loadSession("")).toBeNull();
   });
 
   it("keeps a cleared diary cleared", async () => {

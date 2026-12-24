@@ -422,9 +422,9 @@ describe("diary", () => {
     expect(screen.getByText("Already in your next workout")).toBeInTheDocument();
 
     await user.click(within(next).getByRole("button", { name: "Start" }));
-    const sheet = screen.getByRole("dialog");
-    expect(within(sheet).getByDisplayValue("Shoulder press")).toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: /^Save/ }));
+    for (const n of [1, 2, 3]) await user.click(screen.getByRole("button", { name: `Log set ${n}` }));
+    await user.click(screen.getByRole("button", { name: "Finish workout" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Finish workout" })).getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(lastSaved().activities).toMatchObject([{ name: "Shoulder press", sets: 3, reps: 18, weightKg: 3 }]);
     expect(h.api.removeFromPlan).toHaveBeenCalledWith(["p0"]);
@@ -603,6 +603,116 @@ describe("diary", () => {
     expect(lastSaved()).toMatchObject({ date: "2026-12-18", timeOfDay: "morning", title: "Leg day", source: "manual", sourceRef: null });
     expect(lastSaved().activities).toMatchObject([{ name: "Squat", sets: 3 }]);
     expect(lastSaved().id).toBeUndefined();
+  });
+});
+
+describe("workout in progress", () => {
+  const item = (name: string) => screen.getByRole("region", { name });
+  const click = (user: ReturnType<typeof userEvent.setup>, name: string | RegExp) => user.click(screen.getByRole("button", { name }));
+  const planned = () => { plan = [ex("Squat", { sets: 2, reps: 10, weightKg: 20 }), ex("Plank", { sets: 1, durationSec: 30 })].map((activity, i) => ({ id: `p${i}`, activity, createdAt: "" })); };
+
+  it("logs sets as they happen, reopens after a reload and saves only what was done", async () => {
+    planned();
+    const { user, unmount } = await setup();
+    await screen.findByRole("region", { name: "Next workout" });
+    await click(user, "Start");
+    await click(user, "Log set 1");
+    expect(item("Squat")).toHaveTextContent("1 of 2 sets");
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+
+    unmount();
+    location.hash = "";
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /^Set 1, 10 reps · 20 kg/ })).toBeInTheDocument();
+    await user.click(within(item("Squat")).getByRole("button", { name: "Less reps" }));
+    await click(user, "Log set 2");
+    expect(within(item("Plank")).getByRole("button", { name: "Log set 1" })).toBeInTheDocument(); // the next one opened
+
+    await click(user, "Diary");
+    const card = await screen.findByRole("region", { name: "Workout in progress" });
+    expect(card).toHaveTextContent("1 of 2 activities done · 2 sets logged");
+    expect(screen.queryByRole("region", { name: "Next workout" })).not.toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Continue" }));
+
+    await click(user, "Finish workout");
+    const sheet = screen.getByRole("dialog", { name: "Finish workout" });
+    expect(within(sheet).queryByRole("button", { name: "Delete workout" })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: /^7 / }));
+    await user.click(within(sheet).getByRole("button", { name: /^Save/ }));
+    expect(await screen.findByText("Workout saved")).toBeInTheDocument();
+    expect(lastSaved()).toMatchObject({ date: "2026-12-18", difficulty: 7, activities: [{ sets: 1, reps: 10 }, { sets: 1, reps: 9 }] });
+    expect(h.api.removeFromPlan).toHaveBeenCalledWith(["p0"]);
+    expect(within(await screen.findByRole("region", { name: "Next workout" })).getByText("Plank")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Workout in progress" })).not.toBeInTheDocument();
+  });
+
+  it("starts empty, adds activities on the way, and lets a logged set be changed or removed", async () => {
+    const { user } = await setup();
+    await ready();
+    await click(user, "Start workout");
+    expect(screen.getByRole("button", { name: "Log something to finish" })).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Exercise" }), "row{Enter}");
+    await user.type(within(item("Row")).getByLabelText("reps"), "12");
+    await click(user, "Log set 1");
+    await click(user, /^Row/);
+    await click(user, "Log set 2");
+    await click(user, /^Set 1/);
+    await user.click(within(item("Row")).getByRole("button", { name: "More reps" }));
+    expect(screen.getByRole("button", { name: /^Set 1, 13 reps/ })).toBeInTheDocument();
+    await click(user, /^Set 2/);
+    await click(user, "Remove set 2");
+
+    await click(user, "+ Add activity");
+    await click(user, "Run");
+    await user.type(within(item("Run")).getByLabelText("km"), "5");
+    await click(user, "Finish workout");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Save/ }));
+    await screen.findByText("Workout saved");
+    expect(lastSaved().activities).toMatchObject([{ name: "Row", sets: 1, reps: 13 }, { name: "Run", distanceKm: 5 }]);
+  });
+
+  it("keeps everything when saving fails or finishing is called off", async () => {
+    planned();
+    const { user } = await setup();
+    await screen.findByRole("region", { name: "Next workout" });
+    await click(user, "Start");
+    await click(user, "Log set 1");
+    await click(user, "Finish workout");
+    h.api.saveWorkout.mockRejectedValueOnce(new Error("Failed to fetch"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Save/ }));
+    expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Back" }));
+    expect(item("Squat")).toHaveTextContent("1 of 2 sets");
+    expect(h.api.removeFromPlan).not.toHaveBeenCalled();
+  });
+
+  it("asks about one left over from an earlier day and finishes it under that day", async () => {
+    planned();
+    const { user, unmount } = await setup();
+    await screen.findByRole("region", { name: "Next workout" });
+    await click(user, "Start");
+    await click(user, "Log set 1");
+    unmount();
+    vi.setSystemTime(new Date(2026, 11, 19, 9, 0));
+    render(<App />);
+    const ask = await screen.findByRole("region", { name: "Unfinished workout" });
+    await user.click(within(ask).getByRole("button", { name: "Finish it" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Save/ }));
+    await screen.findByText("Workout saved");
+    expect(lastSaved().date).toBe("2026-12-18");
+  });
+
+  it("starts from an old workout, and is discarded only on a second tap", async () => {
+    db = [workout({ title: "Leg day", activities: [ex("Squat", { sets: 3, reps: 10 })] })];
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Leg day" }));
+    await click(user, "Start this workout");
+    expect(item("Squat")).toHaveTextContent("0 of 3 sets");
+    await click(user, "Discard workout");
+    await click(user, "Tap again to discard");
+    expect(await screen.findByRole("button", { name: "Leg day" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Workout in progress" })).not.toBeInTheDocument();
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
   });
 });
 

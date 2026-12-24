@@ -20,9 +20,9 @@ src/
   lib/        api (Supabase calls), types, formatting, paste parser, GPX/TCX parser, trend maths,
               muscles (per-exercise muscle guesses and load, resistance only), summary (headlines, week totals,
               last time, highlights), artifactStore (storage for the artifact build),
-              localStore (the diary in this browser), sync (sends it to the account on sign-in),
+              localStore (the diary in this browser), session (the workout in progress), sync (sends it to the account on sign-in),
               share (share links), native (what the Android app does differently)
-  components/ SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout; WorkoutView is its read-only part), ShareSheet, SharedWorkout (the public page), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
+  components/ LiveWorkout (the workout in progress), SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout; WorkoutView is its read-only part), ShareSheet, SharedWorkout (the public page), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
               Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
@@ -119,6 +119,12 @@ Setup:
 This only happens at sign-in, not each time the app opens. The next-workout list is never asked about: changes made while signed out win. A workout's id is a random UUID, made when it is first saved, on the device or by the database. A workout from a signed-out diary gets a new id in the account, derived from the user's id and its old one, so a retry never adds it twice.
 
 The local diary is cleared only after everything is saved or the user chooses to remove it. Overwriting deletes the account's old entries only after every local one is saved. The diary stays readable in the browser after signing out, which matters on shared computers.
+
+## Workout in progress
+
+**Start** (on the next-workout list, an old workout, or empty) opens `LiveWorkout`, where each set is logged as it is done. It is saved on this device after every tap (`wd-session`, `src/lib/session.ts`), works offline, and opens again on a reload. It never reaches the account or the stats until it is finished, so it can't be continued on another device. There is one per account; one started signed out moves to the account that signs in.
+
+Finishing opens the composer, then saves an ordinary workout with only what was logged. Equal sets share a line and each different set gets its own (`Squat 2 × 10`, `Squat 1 × 8`). The history, comparisons and bests treat those lines as one exercise (`src/lib/exercises.ts`). Total time runs from the start to the last set logged, and is left blank beyond 4 hours.
 
 ## Sharing a workout
 

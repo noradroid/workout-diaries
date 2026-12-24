@@ -9,12 +9,13 @@ interface Props {
   onEdit: (w: Workout) => void;
   onRepeat: (w: Workout) => void;
   onDelete: (w: Workout) => void;
+  onStartLive?: (w: Workout) => void; // absent while a workout is in progress
   onShare?: () => void; // absent where links can't be made (the artifact build)
   onStart: (activities: Activity[]) => void; // adds to the next-workout list
   plan: PlanItem[];
 }
 
-export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete, onShare, onStart, plan }: Props) {
+export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete, onStartLive, onShare, onStart, plan }: Props) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
@@ -37,7 +38,8 @@ export function Detail({ w, workouts, onBack, onEdit, onRepeat, onDelete, onShar
       <WorkoutView w={w} workouts={workouts} plan={plan} onStart={onStart} />
 
       <div className="detail-actions">
-        <button className="btn primary big" onClick={() => onRepeat(w)}>Do again today</button>
+        {onStartLive && <button className="btn primary big" onClick={() => onStartLive(w)}>Start this workout</button>}
+        <button className={`btn big${onStartLive ? "" : " primary"}`} onClick={() => onRepeat(w)}>Do again today</button>
         <button className="btn ghost danger" onClick={() => (armed ? onDelete(w) : setArmed(true))}>
           {armed ? "Tap again to delete" : "Delete workout"}
         </button>

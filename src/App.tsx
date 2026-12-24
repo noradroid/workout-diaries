@@ -12,9 +12,11 @@ import { Calendar } from "./components/Calendar";
 import { Trends } from "./components/Trends";
 import { Composer, blankInput } from "./components/Composer";
 import { Detail } from "./components/Detail";
+import { LiveWorkout } from "./components/LiveWorkout";
 import { SyncGate } from "./components/SyncGate";
 import { ShareSheet } from "./components/ShareSheet";
 import { SharedWorkout } from "./components/SharedWorkout";
+import { SESSION_KEY, isLogged, loadSession, newSession, storeSession, toItems, toWorkout, type LiveSession, type Todo } from "./lib/session";
 import { profileOf, shareIdFrom, type Profile } from "./lib/share";
 
 type View = "diary" | "calendar" | "trends";
@@ -23,10 +25,12 @@ const VIEWS: [View, string, string][] = [
   ["calendar", "Calendar", "M4 10h16M9 3v4M15 3v4M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z"],
   ["trends", "Trends", "M4 17l5-5 4 3 7-8"],
 ];
-/** #calendar, #trends, #w/<id> (a workout's detail), else the diary. */
-const parseHash = (): { view: View; open: string | null } => {
+interface Route { view: View; open: string | null; live?: boolean }
+/** #calendar, #trends, #w/<id> (a workout's detail), #workout (the one in progress), else the diary. */
+const parseHash = (): Route => {
   const h = location.hash.slice(1);
   if (h.startsWith("w/")) return { view: (sessionStorage.getItem("wd-view") as View) || "diary", open: decodeURIComponent(h.slice(2)) };
+  if (h === "workout") return { view: "diary", open: null, live: true };
   return { view: h === "calendar" || h === "trends" ? h : "diary", open: null };
 };
 
@@ -128,7 +132,7 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
   const [draft, setDraft] = useState<WorkoutInput | null>(null);
   const [toast, setToast] = useState(notice);
   const [plan, setPlan] = useState<PlanItem[]>([]);
-  const [fromPlan, setFromPlan] = useState<string[]>([]); // plan items pulled into the open draft
+  const [finishing, setFinishing] = useState(false); // the open draft is the workout in progress
   const [sharing, setSharing] = useState(false);
   const closeShare = useCallback(() => setSharing(false), []);
   const { view, open } = route;
@@ -161,6 +165,23 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
     setLeaving(false);
     if (err) setToast(`Couldn't sign out: ${err}`);
   };
+
+  // The workout in progress. A reload opens it again; Back leads to the diary.
+  const owner = user?.id ?? guest?.owner?.id ?? "";
+  const [live, setLive] = useState<LiveSession | null>(() => loadSession(owner));
+  const saveLive = (s: LiveSession | null) => {
+    setLive(s);
+    try { storeSession(owner, s); } catch (e) { setToast((e as Error).message); }
+  };
+  const openLive = useCallback(() => { location.hash = "workout"; setRoute({ view: "diary", open: null, live: true }); scrollTo(0, 0); }, []);
+  useEffect(() => { if (loadSession(owner) && !parseHash().open) openLive(); }, [owner, openLive]);
+  useEffect(() => {
+    const on = (e: StorageEvent) => { if (e.key === SESSION_KEY) setLive(loadSession(owner)); }; // another tab
+    addEventListener("storage", on);
+    return () => removeEventListener("storage", on);
+  }, [owner]);
+  const startLive = (todos: Todo[]) => { saveLive(newSession(blankInput().timeOfDay, todos)); openLive(); };
+
   const isDrafting = !!draft;
   useEffect(() => { onDrafting?.(isDrafting); }, [onDrafting, isDrafting]);
   // Signed out: pick up changes made in other tabs.
@@ -204,8 +225,16 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
     setPlan((p) => p.map((x) => (x.id === id ? { ...x, activity } : x)));
     try { await updatePlanItem(id, activity); } catch (e) { setToast((e as Error).message); reload(); }
   };
-  const startPlan = () => { setFromPlan(plan.map((p) => p.id)); setDraft({ ...blankInput(), activities: plan.map((p) => p.activity) }); };
-  const closeDraft = () => { setDraft(null); setFromPlan([]); };
+  // Exercises already in the workout in progress are left out of the list.
+  const inLive = new Set(live?.items.flatMap((i) => i.planIds));
+  const queued = plan.filter((p) => !inLive.has(p.id));
+  const startPlan = () => {
+    const todos = queued.map((p) => ({ activity: p.activity, planId: p.id }));
+    if (!live) return startLive(todos);
+    saveLive({ ...live, items: [...live.items, ...toItems(todos)] });
+    openLive();
+  };
+  const closeDraft = () => { setDraft(null); setFinishing(false); };
 
   const toInput = (w: Workout): WorkoutInput => { const { createdAt: _c, ...rest } = w; return rest; };
   const onRepeat = (w: Workout) => { const { id: _id, ...rest } = toInput(w); setDraft({ ...rest, date: todayStr(), timeOfDay: blankInput().timeOfDay, source: "manual", sourceRef: null }); };
@@ -215,8 +244,15 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
     try { await deleteWorkout(w.id); setToast("Deleted"); } catch (e) { setToast((e as Error).message); reload(); }
   };
 
+  const showLive = !!live && !!route.live;
   return (
     <div className="app">
+      {showLive ? (
+        <LiveWorkout session={live} workouts={sorted} onBack={() => go("diary")}
+          onChange={(fn) => saveLive(fn(live))}
+          onFinish={() => { setFinishing(true); setDraft(toWorkout(live)); }}
+          onDiscard={() => { saveLive(null); go("diary"); setToast("Workout discarded"); }} />
+      ) : <>
       <header className="top">
         <div className="brand">workout diaries</div>
         {user && <button className="link" disabled={leaving} onClick={() => leave(user)}>{leaving ? "Signing out" : "Sign out"}</button>}
@@ -236,17 +272,20 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
       <main>
         {loading ? <div className="empty small">Loading</div> : open ? (
           detail
-            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onShare={user || guest ? () => setSharing(true) : undefined} onStart={queue} plan={plan} />
+            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onStartLive={live ? undefined : (x) => startLive(x.activities.map((activity) => ({ activity: { ...activity, note: "" } })))} onShare={user || guest ? () => setSharing(true) : undefined} onStart={queue} plan={plan} />
             : <div className="empty"><b>Workout not found</b><button className="btn sm" onClick={() => go(view)}>Back</button></div>
         ) : (
           <>
-            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onQueue={queue} plan={plan} onStartPlan={startPlan} onUnqueue={unqueue} onEditQueued={editQueued} />}
+            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onQueue={queue} plan={queued} live={live} onOpenLive={openLive} onStartPlan={startPlan} onUnqueue={unqueue} onEditQueued={editQueued} />}
             {view === "calendar" && <Calendar workouts={sorted} onOpen={openWorkout} selected={calSel} onSelect={setCalSel} onLogDay={(d) => setDraft(blankInput(d))} />}
             {view === "trends" && <Trends workouts={sorted} onStart={queue} plan={plan} />}
           </>
         )}
       </main>
 
+      {!open && view === "diary" && !loading && !live && !queued.length && (
+        <button className="fab start" onClick={() => startLive([])}>Start workout</button>
+      )}
       {!open && (
         <button className="fab" aria-label="Log a workout" onClick={() => setDraft(blankInput(view === "calendar" ? calSel : todayStr()))}>
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><path d="M9 3v12M3 9h12" /></svg>Log workout
@@ -260,16 +299,21 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
           </button>
         ))}
       </nav>
+      </>}
 
       {draft && (
         <Composer
           initial={draft}
+          finishing={finishing}
           workouts={workouts}
           onClose={closeDraft}
           onSave={async (w) => {
             await saveWorkout(w);
-            if (fromPlan.length) await removeFromPlan(fromPlan).catch(() => undefined);
-            await reload(); closeDraft(); setToast(w.id ? "Updated" : "Logged");
+            if (finishing) {
+              await removeFromPlan(live?.items.filter(isLogged).flatMap((i) => i.planIds) ?? []).catch(() => undefined);
+              saveLive(null); go("diary");
+            }
+            await reload(); closeDraft(); setToast(finishing ? "Workout saved" : w.id ? "Updated" : "Logged");
           }}
           onSaveMany={async (ws) => {
             try { for (const w of ws) await saveWorkout(w); } finally { await reload(); }

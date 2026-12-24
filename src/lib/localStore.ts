@@ -1,6 +1,7 @@
 // The diary kept in this browser's localStorage. Signed out, it is the diary; signed in, it is a copy of the
 // account's, so signing out carries on from the latest state. Changes made while signed out are recorded so that
 // signing in again (src/lib/sync.ts) sends only those.
+import { nativeCopy } from "./nativeCopy";
 import type { Activity, PlanItem, Workout, WorkoutInput } from "./types";
 
 export interface Owner { id: string; email: string }
@@ -26,14 +27,11 @@ export function readLocal(): LocalDiary | null {
   } catch { return null; } // blocked storage or a corrupt entry
 }
 
-/** The Android app keeps a second copy (src/lib/native.ts): `save` gets every new value, null once cleared. */
-export const nativeCopy: { save?: (json: string | null) => void } = {};
-
 function write(d: LocalDiary) {
   const json = JSON.stringify(d);
   try { localStorage.setItem(LOCAL_KEY, json); }
   catch { throw new Error("Couldn't save on this device: browser storage is full or blocked."); }
-  nativeCopy.save?.(json);
+  nativeCopy.save?.(LOCAL_KEY, json);
 }
 
 export const startLocal = () => { if (!readLocal()) write(empty()); };
@@ -43,7 +41,7 @@ export const markSignedOut = () => {
   if (!d?.owner || d.signedOut) return;
   try { write({ ...d, signedOut: true }); } catch { /* storage is full: only changes will be compared */ }
 };
-export const clearLocal = () => { localStorage.removeItem(LOCAL_KEY); nativeCopy.save?.(null); };
+export const clearLocal = () => { localStorage.removeItem(LOCAL_KEY); nativeCopy.save?.(LOCAL_KEY, null); };
 export const hasEntries = (d: LocalDiary) => d.workouts.length + d.plan.length > 0;
 export const hasChanges = (d: LocalDiary) => d.changed.length + d.deletedWorkouts.length + d.deletedPlan.length > 0;
 

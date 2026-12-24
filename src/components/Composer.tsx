@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, Category, TimeOfDay, Workout, WorkoutInput } from "../lib/types";
 import { DIFFICULTY_MAX, difficultyLabel, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
-import { addDays, cap, fmtNum, fmtPace, nameKey, relDay, summary, todayStr } from "../lib/format";
+import { addDays, cap, fmtNum, fmtPace, nameKey, relDay, todayStr } from "../lib/format";
 import { formatWorkoutText, parseWorkoutText } from "../lib/parse";
 import { STARTER_EXERCISES } from "../lib/stale";
-import { METRICS, exerciseIndex, type ExerciseSummary } from "../lib/trends";
+import { summaries } from "../lib/exercises";
+import { exerciseIndex, rowsVolume, type ExerciseSummary } from "../lib/trends";
 import { Stepper } from "./Stepper";
 import { MuscleLoadView, MusclePicker } from "./Muscles";
 import { defaultMuscles, type MuscleSet } from "../lib/muscles";
@@ -53,6 +54,7 @@ export function blankInput(date = todayStr()): WorkoutInput {
 
 interface Props {
   initial: WorkoutInput;
+  finishing?: boolean; // the last step of a workout in progress
   workouts: Workout[];
   onSave: (w: WorkoutInput) => Promise<void>;
   onSaveMany: (ws: WorkoutInput[]) => Promise<void>;
@@ -60,12 +62,12 @@ interface Props {
   onClose: () => void;
 }
 
-export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props) {
+export function Composer({ initial, finishing = false, workouts, onSave, onDelete, onClose }: Props) {
   // A total that only repeats the run and pilates times is left blank, so it follows them when they change.
   const [d, setD] = useState<WorkoutInput>(() =>
     initial.durationSec != null && initial.durationSec === derivedSec(initial.activities) ? { ...initial, durationSec: null } : initial);
   const [rows, setRows] = useState<Row[]>(() => (initial.activities.length ? initial.activities.map(withKey) : [blankRow()]));
-  const [more, setMore] = useState(Boolean(d.durationSec || initial.difficulty || initial.title || initial.notes));
+  const [more, setMore] = useState(Boolean(finishing || d.durationSec || initial.difficulty || initial.title || initial.notes));
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
@@ -127,14 +129,15 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
   };
 
   const t = todayStr();
+  const heading = finishing ? "Finish workout" : d.id ? "Edit workout" : "Log workout";
   const named = rows.filter((r) => r.name.trim()).length;
 
   return (
     <div className="scrim">
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={d.id ? "Edit workout" : "Log workout"}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={heading}>
         <div className="sheet-head">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <h2>{d.id ? "Edit workout" : "Log workout"}</h2>
+          <button className="btn ghost" onClick={onClose}>{finishing ? "Back" : "Cancel"}</button>
+          <h2>{heading}</h2>
           <span className="sheet-head-spacer" />
         </div>
 
@@ -221,7 +224,7 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
             </div>
           )}
 
-          {d.id && (
+          {d.id && !finishing && (
             <button className="btn danger full" disabled={busy}
               onClick={async () => {
                 if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 3000); return; }
@@ -262,7 +265,7 @@ function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onR
   const timeMode = lift && row.reps == null && row.durationSec != null;
   const prev = lift ? exercises.find((e) => e.key === nameKey(row.name)) : undefined;
   // Its own row only when it beats the previous time, which is shown anyway.
-  const record = prev?.best && prev.best.volume > (METRICS.volume.get(prev.last) ?? 0) ? prev.best : null;
+  const record = prev?.best && prev.best.volume > rowsVolume(prev.lastRows) ? prev.best : null;
   const qk = nameKey(row.name);
   const limit = qk ? 8 : 12;
   const matches = lift && naming
@@ -323,8 +326,8 @@ function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onR
           )}
           {prev && (
             <div className="hint">
-              <div>Previous time: {summary(prev.last) || "no numbers"} · {relDay(prev.lastDate)}</div>
-              {record && <div>Highest volume: {summary(record.a)} ({fmtNum(record.volume)} kg) · {relDay(record.date)}</div>}
+              <div>Previous time: {summaries(prev.lastRows) || "no numbers"} · {relDay(prev.lastDate)}</div>
+              {record && <div>Highest volume: {summaries(record.rows)} ({fmtNum(record.volume)} kg) · {relDay(record.date)}</div>}
             </div>
           )}
           <div className="steppers">

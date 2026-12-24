@@ -1,6 +1,7 @@
 import type { Activity, Category, Workout } from "./types";
 import { CATEGORIES, categoriesOf, difficultyLabel } from "./types";
 import { addDays, fmtNum, fmtPace, monthKey, nameKey, pace, parseYmd, todayStr, weekStart, ymd } from "./format";
+import { exerciseRows } from "./exercises";
 import { muscleLoad } from "./muscles";
 
 /** Session length: the logged total, else the sum of run and pilates times. Null when unknown. */
@@ -135,27 +136,32 @@ export function weekStreak(ws: Workout[], today = todayStr()) {
 }
 
 /** The same exercise the previous time it was done before this workout, if any. */
-export function lastTime(ws: Workout[], w: Workout, a: Activity): { date: string; a: Activity } | null {
+export function lastTime(ws: Workout[], w: Workout, a: Activity): { date: string; rows: Activity[] } | null {
   if (a.category !== "resistance") return null;
   const k = nameKey(a.name);
-  let best: { date: string; a: Activity; at: string } | null = null;
+  let best: { date: string; rows: Activity[]; at: string } | null = null;
   for (const o of ws) {
     if (o.id === w.id || o.date > w.date || (o.date === w.date && o.createdAt >= w.createdAt)) continue;
-    const m = o.activities.find((x) => x.category === "resistance" && nameKey(x.name) === k);
-    if (m && (!best || o.date > best.date || (o.date === best.date && o.createdAt > best.at))) best = { date: o.date, a: m, at: o.createdAt };
+    const rows = exerciseRows(o).get(k);
+    if (rows && (!best || o.date > best.date || (o.date === best.date && o.createdAt > best.at))) best = { date: o.date, rows, at: o.createdAt };
   }
-  return best && { date: best.date, a: best.a };
+  return best && { date: best.date, rows: best.rows };
 }
 
 export interface Change { text: string; up: boolean }
-/** Changes from the previous time: weight, then total reps (sets × reps) and total hold time. Each counts on its own,
+/** Changes in an exercise from the previous time, over all its lines: top weight, then total reps (sets × reps) and total hold time. Each counts on its own,
  *  so more weight shows even when fewer reps made the volume smaller. Empty when nothing changed. */
-export function changesFrom(prev: Activity, cur: Activity): Change[] {
-  const total = (a: Activity, v: number | null) => (v == null ? null : (a.sets ?? 1) * v);
+export function changesFrom(prev: Activity[], cur: Activity[]): Change[] {
+  const over = (rows: Activity[], get: (a: Activity) => number | null, join: (vs: number[]) => number) => {
+    const vs = rows.map(get).filter((v): v is number => v != null);
+    return vs.length ? join(vs) : null;
+  };
+  const top = (rows: Activity[]) => over(rows, (a) => a.weightKg, (vs) => Math.max(...vs));
+  const total = (rows: Activity[], k: "reps" | "durationSec") => over(rows, (a) => (a[k] == null ? null : (a.sets ?? 1) * a[k]), (vs) => vs.reduce((x, y) => x + y));
   const cmp: [number | null, number | null, string][] = [
-    [prev.weightKg, cur.weightKg, " kg"],
-    [total(prev, prev.reps), total(cur, cur.reps), " rep"],
-    [total(prev, prev.durationSec), total(cur, cur.durationSec), "s"],
+    [top(prev), top(cur), " kg"],
+    [total(prev, "reps"), total(cur, "reps"), " rep"],
+    [total(prev, "durationSec"), total(cur, "durationSec"), "s"],
   ];
   return cmp.flatMap(([p, c, u]) => {
     if (p == null || c == null || p === c) return [];
@@ -172,24 +178,24 @@ export function highlights(ws: Workout[], today = todayStr()): Highlight[] {
   const sorted = [...ws].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   const hist = new Map<string, { date: string; a: Activity }[]>();
   for (const w of sorted)
-    for (const a of w.activities)
-      if (a.category === "resistance" && a.weightKg != null) {
-        const k = nameKey(a.name);
-        hist.set(k, [...(hist.get(k) ?? []), { date: w.date, a }]);
-      }
+    for (const [k, rows] of exerciseRows(w)) {
+      const a = rows.filter((x) => x.weightKg != null).sort((x, y) => y.weightKg! - x.weightKg!)[0]; // the heaviest line
+      if (a) hist.set(k, [...(hist.get(k) ?? []), { date: w.date, a }]);
+    }
 
   // New best: an exercise in the latest workout with more volume (sets × reps × kg) than any earlier time.
   const latest = sorted[sorted.length - 1];
-  const vol = (a: Activity) => volumeOf([a]);
-  for (const a of latest?.activities ?? []) {
-    if (a.category !== "resistance" || a.reps == null || a.weightKg == null) continue;
-    const k = nameKey(a.name);
-    const before = sorted.slice(0, -1).flatMap((w) => w.activities)
-      .filter((x) => x.category === "resistance" && nameKey(x.name) === k && x.reps != null && x.weightKg != null);
-    if (!before.length) continue;
-    const prevBest = Math.max(...before.map(vol));
-    if (vol(a) > prevBest)
-      out.push({ kind: "best", title: `${a.name} ${a.sets ?? 1} × ${a.reps} × ${fmtNum(a.weightKg)} kg`, detail: `${fmtNum(vol(a))} kg volume, up from ${fmtNum(prevBest)} kg` });
+  const counted = (rows: Activity[]) => rows.filter((a) => a.reps != null && a.weightKg != null);
+  for (const [k, all] of latest ? exerciseRows(latest) : []) {
+    const rows = counted(all);
+    const before = sorted.slice(0, -1).map((w) => counted(exerciseRows(w).get(k) ?? [])).filter((x) => x.length);
+    if (!rows.length || !before.length) continue;
+    const prevBest = Math.max(...before.map(volumeOf));
+    if (volumeOf(rows) > prevBest)
+      out.push({
+        kind: "best", title: `${rows[0].name} ${rows.map((a) => `${a.sets ?? 1} × ${a.reps} × ${fmtNum(a.weightKg!)} kg`).join(", ")}`,
+        detail: `${fmtNum(volumeOf(rows))} kg volume, up from ${fmtNum(prevBest)} kg`,
+      });
   }
 
   const mo = monthKey(today), pm = monthKey(addDays(`${mo}-01`, -1));
