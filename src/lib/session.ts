@@ -11,7 +11,7 @@ export interface SessionItem {
   planIds: string[]; // the next-workout entries it came from, removed once it is done
   activity: Activity; // strength: what is planned. Runs and pilates: what was done, once `done`
   sets: SetDone[]; // strength only
-  done: boolean; // runs and pilates only
+  done: boolean; // completed; for runs and pilates also what makes it count as logged
 }
 export interface LiveSession {
   id: string; // becomes the workout's id, so saving twice never makes two
@@ -75,8 +75,9 @@ export const newSession = (timeOfDay: TimeOfDay, todos: Todo[]): LiveSession =>
 
 const strength = (i: SessionItem) => i.activity.category === "resistance";
 export const isLogged = (i: SessionItem) => (strength(i) ? i.sets.length > 0 : i.done);
-/** Every planned set logged; without a planned number, any set will do. */
-export const isDone = (i: SessionItem) => (strength(i) ? i.sets.length > 0 && i.sets.length >= (i.activity.sets ?? 1) : i.done);
+/** Every planned set is logged; without a planned number, any set will do. */
+export const setsDone = (i: SessionItem) => i.sets.length > 0 && i.sets.length >= (i.activity.sets ?? 1);
+export const isDone = (i: SessionItem) => i.done && isLogged(i);
 export const isTimed = (a: Activity) => a.reps == null && a.durationSec != null;
 
 /** What the next set starts from: the last one logged, else the plan. */

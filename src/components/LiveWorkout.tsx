@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cap, fmtDay, fmtNum, nameKey, relDay, summary, todayStr } from "../lib/format";
 import { combine, summaries } from "../lib/exercises";
-import { elapsed, isDone, isLogged, isTimed, nextSet, patchItem, progress, toItems, touch, type LiveSession, type SessionItem, type SetDone } from "../lib/session";
+import { elapsed, isDone, isLogged, isTimed, nextSet, patchItem, progress, setsDone, toItems, touch, type LiveSession, type SessionItem, type SetDone } from "../lib/session";
 import { STARTER_EXERCISES } from "../lib/stale";
 import { exerciseIndex, type ExerciseSummary } from "../lib/trends";
 import { PILATES_AREAS, newActivity, type Activity, type Workout } from "../lib/types";
@@ -63,11 +63,11 @@ export function LiveWorkout({ session, workouts, onChange, onBack, onFinish, onD
   const logged = session.items.some(isLogged);
 
   /** Once an activity is done, the next one to do opens. */
-  const log = (id: string, fn: (i: SessionItem) => SessionItem) => {
+  const log = (id: string, fn: (i: SessionItem) => SessionItem, timed = true) => {
     const after = patchItem(session, id, fn).items;
     const at = after.findIndex((i) => i.id === id);
     if (isDone(after[at]) && !isDone(session.items[at])) setOpen([...after.slice(at + 1), ...after.slice(0, at)].find((i) => !isDone(i))?.id ?? null);
-    onChange((s) => touch(patchItem(s, id, fn)));
+    onChange((s) => (timed ? touch(patchItem(s, id, fn)) : patchItem(s, id, fn)));
   };
   const add = (activity: Activity) => {
     const items = toItems([{ activity }]);
@@ -104,6 +104,7 @@ export function LiveWorkout({ session, workouts, onChange, onBack, onFinish, onD
             <Item key={i.id} item={i} open={open === i.id} known={exercises.find((e) => e.key === nameKey(i.activity.name))}
               onToggle={() => setOpen(open === i.id ? null : i.id)}
               onEdit={(fn) => onChange((s) => patchItem(s, i.id, fn))} onLog={(fn) => log(i.id, fn)}
+              onComplete={() => log(i.id, (x) => ({ ...x, done: true }), false)}
               onRemove={() => onChange((s) => ({ ...s, items: s.items.filter((x) => x.id !== i.id) }))} />
           ))}
           {adding
@@ -126,10 +127,11 @@ interface ItemProps {
   onToggle: () => void;
   onEdit: (fn: (i: SessionItem) => SessionItem) => void;
   onLog: (fn: (i: SessionItem) => SessionItem) => void;
+  onComplete: () => void;
   onRemove: () => void;
 }
 
-function Item({ item, open, known, onToggle, onEdit, onLog, onRemove }: ItemProps) {
+function Item({ item, open, known, onToggle, onEdit, onLog, onComplete, onRemove }: ItemProps) {
   const { activity: a, sets } = item;
   const strength = a.category === "resistance";
   const done = isDone(item);
@@ -152,7 +154,7 @@ function Item({ item, open, known, onToggle, onEdit, onLog, onRemove }: ItemProp
       </button>
       {open && (
         <>
-          {strength ? <Sets item={item} known={known} onEdit={onEdit} onLog={onLog} /> : <Single item={item} onEdit={onEdit} onLog={onLog} onClose={onToggle} />}
+          {strength ? <Sets item={item} known={known} onEdit={onEdit} onLog={onLog} onComplete={onComplete} /> : <Single item={item} onEdit={onEdit} onLog={onLog} onClose={onToggle} />}
           {noteOpen && (
             <input className="act-note" type="text" aria-label="Note" placeholder="Note" value={a.note}
               onChange={(e) => { const note = e.target.value; onEdit((i) => ({ ...i, activity: { ...i.activity, note } })); }} />
@@ -178,7 +180,7 @@ function Amounts({ value, timed, onChange }: { value: SetDone; timed: boolean; o
   );
 }
 
-function Sets({ item, known, onEdit, onLog }: Pick<ItemProps, "item" | "known" | "onEdit" | "onLog">) {
+function Sets({ item, known, onEdit, onLog, onComplete }: Pick<ItemProps, "item" | "known" | "onEdit" | "onLog" | "onComplete">) {
   const { sets, activity: a } = item;
   const [next, setNext] = useState<SetDone>(() => nextSet(item));
   const [timed, setTimed] = useState(() => (sets.length ? sets[sets.length - 1].reps == null && sets[sets.length - 1].durationSec != null : isTimed(a)));
@@ -188,7 +190,7 @@ function Sets({ item, known, onEdit, onLog }: Pick<ItemProps, "item" | "known" |
     setNext((n) => (t ? { ...n, reps: null, durationSec: n.durationSec ?? 30 } : { ...n, reps: n.reps ?? a.reps, durationSec: null }));
   };
   const change = (at: number, v: SetDone) => onEdit((i) => ({ ...i, sets: i.sets.map((s, n) => (n === at ? v : s)) }));
-  const more = a.sets != null && sets.length >= a.sets;
+  const more = setsDone(item);
 
   return (
     <>
@@ -217,9 +219,10 @@ function Sets({ item, known, onEdit, onLog }: Pick<ItemProps, "item" | "known" |
             <button aria-pressed={!timed} onClick={() => measure(false)}>Reps</button>
             <button aria-pressed={timed} onClick={() => measure(true)}>Time</button>
           </div>
-          <button className={`btn big${more ? "" : " primary"}`} onClick={() => onLog((i) => ({ ...i, sets: [...i.sets, next] }))}>
-            {more ? "Log an extra set" : `Log set ${sets.length + 1}`}
+          <button className={`btn big${more ? "" : " primary"}`} onClick={() => onLog((i) => ({ ...i, sets: [...i.sets, next], done: false }))}>
+            {more ? "Log another set" : `Log set ${sets.length + 1}`}
           </button>
+          {more && !item.done && <button className="btn primary big" onClick={onComplete}>Complete</button>}
         </>
       )}
     </>

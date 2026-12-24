@@ -626,6 +626,13 @@ describe("workout in progress", () => {
     expect(await screen.findByRole("button", { name: /^Set 1, 10 reps · 20 kg/ })).toBeInTheDocument();
     await user.click(within(item("Squat")).getByRole("button", { name: "Less reps" }));
     await click(user, "Log set 2");
+    expect(item("Squat")).toHaveTextContent("2 of 2 sets"); // stays open until completed
+    expect(screen.getByRole("button", { name: "Log another set" })).toBeInTheDocument();
+    await click(user, "Log another set");
+    await click(user, /^Set 3/);
+    await click(user, "Remove set 3");
+    await click(user, "Complete");
+    expect(screen.queryByRole("button", { name: "Complete" })).not.toBeInTheDocument();
     expect(within(item("Plank")).getByRole("button", { name: "Log set 1" })).toBeInTheDocument(); // the next one opened
 
     await click(user, "Diary");
@@ -654,8 +661,7 @@ describe("workout in progress", () => {
     await user.type(screen.getByRole("textbox", { name: "Exercise" }), "row{Enter}");
     await user.type(within(item("Row")).getByLabelText("reps"), "12");
     await click(user, "Log set 1");
-    await click(user, /^Row/);
-    await click(user, "Log set 2");
+    await click(user, "Log another set");
     await click(user, /^Set 1/);
     await user.click(within(item("Row")).getByRole("button", { name: "More reps" }));
     expect(screen.getByRole("button", { name: /^Set 1, 13 reps/ })).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, ex, runAct, workout } from "../test/fixtures";
 import { combine, summaries } from "./exercises";
-import { SESSION_KEY, elapsed, isDone, isLogged, loadSession, newSession, nextSet, progress, storeSession, toItems, toWorkout, type LiveSession, type SetDone } from "./session";
+import { SESSION_KEY, elapsed, isDone, isLogged, loadSession, newSession, nextSet, progress, setsDone, storeSession, toItems, toWorkout, type LiveSession, type SetDone } from "./session";
 import { changesFrom, highlights, lastTime } from "./summary";
 import { exerciseIndex } from "./trends";
 
@@ -65,7 +65,9 @@ describe("items", () => {
   it("knows what is logged, what is done, and what the next set starts from", () => {
     const one = item(undefined, [set(8, 25)]);
     expect([isLogged(one), isDone(one)]).toEqual([true, false]);
-    expect(isDone(item(ex("Squat"), [set(8)]))).toBe(true);
+    const all = item(ex("Squat", { sets: 2 }), [set(8), set(8)]);
+    expect([setsDone(one), setsDone(all), setsDone(item(ex("Squat"), [set(8)]))]).toEqual([false, true, true]);
+    expect([isDone(all), isDone({ ...all, done: true })]).toEqual([false, true]); // completing is the user's call
     expect(nextSet(item())).toEqual(set(10));
     expect(nextSet(one)).toEqual(set(8, 25));
     expect(nextSet(item(ex("Plank", { durationSec: 60 })))).toEqual(set(null, null, 60));

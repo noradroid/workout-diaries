@@ -122,7 +122,7 @@ The local diary is cleared only after everything is saved or the user chooses to
 
 ## Workout in progress
 
-**Start** (on the next-workout list, an old workout, or empty) opens `LiveWorkout`, where each set is logged as it is done. It is saved on this device after every tap (`wd-session`, `src/lib/session.ts`), works offline, and opens again on a reload. It never reaches the account or the stats until it is finished, so it can't be continued on another device. There is one per account; one started signed out moves to the account that signs in.
+**Start** (on the next-workout list, an old workout, or empty) opens `LiveWorkout`, where each set is logged as it is done. An exercise stays open until **Complete** is tapped, so more sets than planned can be logged. It is saved on this device after every tap (`wd-session`, `src/lib/session.ts`), works offline, and opens again on a reload. It never reaches the account or the stats until it is finished, so it can't be continued on another device. There is one per account; one started signed out moves to the account that signs in.
 
 Finishing opens the composer, then saves an ordinary workout with only what was logged. Equal sets share a line and each different set gets its own (`Squat 2 × 10`, `Squat 1 × 8`). The history, comparisons and bests treat those lines as one exercise (`src/lib/exercises.ts`). Total time runs from the start to the last set logged, and is left blank beyond 4 hours.
 
