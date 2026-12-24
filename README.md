@@ -4,7 +4,7 @@ Log running, resistance and pilates workouts, see them on a month calendar, and 
 
 Works without an account (the diary stays in the browser); signing in saves it to one.
 
-Vite + React + TypeScript on Vercel. Supabase for Google sign-in and Postgres. There is no server code: the browser talks to Supabase directly, and row level security keeps each user's rows private.
+Vite + React + TypeScript on Vercel. Supabase for Google sign-in and Postgres. There is no server code: the browser talks to Supabase directly, and row level security keeps each user's rows private. The [Android app](#android-app) is the same code in a Capacitor shell.
 
 ## Layout
 
@@ -21,11 +21,12 @@ src/
               muscles (per-exercise muscle guesses and load, resistance only), summary (headlines, week totals,
               last time, highlights), artifactStore (storage for the artifact build),
               localStore (the diary in this browser), sync (sends it to the account on sign-in),
-              share (share links)
+              share (share links), native (what the Android app does differently)
   components/ SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout; WorkoutView is its read-only part), ShareSheet, SharedWorkout (the public page), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
               Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
+android/            the Android app's Gradle project (Capacitor)
 scripts/migrate.mjs  applies migrations without `supabase db push` (see Migrations)
 .github/workflows/ci.yml  tests on every push/PR; pushes to master apply migrations to production
 ```
@@ -181,6 +182,31 @@ This app shares its Supabase project with another app, which owns `supabase db p
 ## CI and deploys
 
 `.github/workflows/ci.yml` runs every suite on pushes and pull requests. On pushes to `master` it then runs `node scripts/migrate.mjs push` against production. It then commits the files it moved to `supabase/completed/` back to `master` (with `[skip ci]`), so pull after a deploy. Add `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_REF` as secrets of a `production` environment. Apply migrations before a frontend that depends on them goes live.
+
+## Android app
+
+The same React app, bundled into an APK with [Capacitor](https://capacitorjs.com) 8. Everything loads from the APK, so it opens offline. It uses the same Supabase project and account as the website.
+
+| Task | Command |
+|---|---|
+| Build the web assets and copy them into `android/` | `npm run build:android` |
+| Install without building | Open `apk/workout-diaries.apk` on the phone (a debug build; copy a new one there after rebuilding) |
+| Build, install and open on a phone or emulator | `npm run android` |
+| Build an APK to share | `npm run build:android`, then in `android/`: `./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` |
+
+Needs JDK 21 or newer and the Android SDK (`ANDROID_HOME`). Run `npm run build:android` after every change to `src/`: the APK holds a copy of it. `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` come from `.env`, as for the website. Also set `VITE_SITE_URL` there to the website's address, or the app can't make share links.
+
+**Sign-in setup (once):** in Supabase → Authentication → URL Configuration → **Redirect URLs**, add `com.noradroid.workoutdiaries://auth`. Without it, sign-in ends on the website instead of in the app.
+
+`src/lib/native.ts` holds everything that differs from the website (`NATIVE` in `src/lib/backend.ts`; the web build contains none of it):
+
+- **Sign-in** always uses the Supabase redirect (PKCE) in a browser tab, because Google blocks sign-in inside WebViews. `VITE_GOOGLE_CLIENT_ID` is ignored.
+- **Back** closes the composer, then goes back through the views, then leaves the app.
+- **The diary** is also written to Android's own storage on every change. The WebView saves `localStorage` a few seconds late, so closing the app right after logging a workout would lose it.
+
+App data is left out of Android backups because it holds the session. Without an account, uninstalling the app deletes the diary.
+
+The debug APK is for your own phones. Google Play needs a release build signed with your own key (Android Studio → Build → Generate Signed App Bundle). Raise `versionCode` in `android/app/build.gradle` for each release.
 
 ## Claude artifact build
 

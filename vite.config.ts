@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react";
 export default defineConfig(({ command, mode }) => {
   // `vite build --mode artifact`: the Claude artifact build, which stores data in the artifact and needs no Supabase.
   const artifact = mode === "artifact";
+  // `vite build --mode android`: the web assets bundled into the Android app (see src/lib/native.ts).
+  const android = mode === "android";
   if (command === "build" && mode !== "test" && !artifact) {
     const env = loadEnv(mode, process.cwd(), "");
     const missing = ["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"].filter((k) => !env[k]);
@@ -13,9 +15,13 @@ export default defineConfig(({ command, mode }) => {
     }
   }
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      // The Android app draws behind the status and navigation bars; styles.css adds the safe areas.
+      android && { name: "viewport-fit", transformIndexHtml: (html: string) => html.replace("initial-scale=1", "initial-scale=1, viewport-fit=cover") },
+    ],
     build: {
-      outDir: artifact ? "dist-artifact" : "dist",
+      outDir: artifact ? "dist-artifact" : android ? "dist-android" : "dist",
       rollupOptions: {
         output: {
           // Libraries in their own files: they change only on upgrades, so browsers keep them cached across deploys.

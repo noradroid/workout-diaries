@@ -1,6 +1,7 @@
 // Share links: anyone with the link sees one workout, and only what its owner agreed to show.
 // The database decides what a visitor gets (workout.shared_workout), so hidden details never reach their browser.
 import { fromRow, type WorkoutRow } from "./api";
+import { NATIVE } from "./backend";
 import { supabase } from "./supabase";
 import type { Workout } from "./types";
 
@@ -23,8 +24,12 @@ export function profileOf(meta: Record<string, unknown> | undefined): Profile {
   };
 }
 
-/** The link to send. */
-export const shareUrl = (id: string) => `${location.origin}/s/${id.replace(/-/g, "")}`;
+/** The link to send. The Android app has no web address of its own, so it needs VITE_SITE_URL. */
+export function shareUrl(id: string): string {
+  const site = NATIVE ? (import.meta.env.VITE_SITE_URL as string | undefined) : location.origin;
+  if (!site) throw new Error("This build of the app can't make links: VITE_SITE_URL is not set.");
+  return `${site.replace(/\/+$/, "")}/s/${id.replace(/-/g, "")}`;
+}
 
 /** The share id in a /s/<id> path: "" if it is malformed, null if this isn't a share link at all. */
 export function shareIdFrom(path: string): string | null {

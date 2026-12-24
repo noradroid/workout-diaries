@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same as the bg colour in src/styles.css -->
+<resources>
+    <color name="bg">#F6F5F2</color>
+    <!-- The app's running colour, used by the system date picker -->
+    <color name="accent">#257DE0</color>
+</resources>

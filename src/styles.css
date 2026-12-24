@@ -33,7 +33,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-.app { max-width: 640px; margin: 0 auto; min-height: 100vh; padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+.app { max-width: 640px; margin: 0 auto; min-height: 100vh; padding: 0 env(safe-area-inset-right) calc(170px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
 main { padding: 12px 16px; }
 .center { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; gap: 14px; }
 .login h1 { margin: 0; font-size: 34px; letter-spacing: -.03em; }
@@ -48,7 +48,7 @@ main { padding: 12px 16px; }
 .sync .banner { margin: 0; max-height: 30vh; overflow-y: auto; }
 
 /* header */
-header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 800; font-size: 19px; letter-spacing: -.02em; }
 
 /* bottom tab bar */
@@ -300,7 +300,7 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 
 /* composer sheet */
 .scrim { position: fixed; inset: 0; background: #0006; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--bg); width: 100%; max-width: 640px; height: 96dvh; display: flex; flex-direction: column; border-radius: 18px 18px 0 0; overflow: hidden; }
+.sheet { background: var(--bg); width: 100%; max-width: 640px; height: 96dvh; max-height: calc(100dvh - env(safe-area-inset-top)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; overflow: hidden; }
 @media (min-width: 700px) { .scrim { align-items: center; } .sheet { height: min(90dvh, 900px); border-radius: 18px; } }
 .sheet-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 10px 8px; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { margin: 0; font-size: 17px; }

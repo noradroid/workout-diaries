@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-artifact
+dist-android
 coverage
 .env
 .env.local

@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { NATIVE } from "./backend";
 
 // Google sign-in straight to Google (no Supabase redirect), so Google's account picker names this site
 // instead of <project>.supabase.co. Google returns an ID token in the URL fragment; Supabase verifies it
@@ -30,6 +31,7 @@ export async function signInAsDevUser(): Promise<string | null> {
 }
 
 export async function signInWithGoogle(): Promise<string | null> {
+  if (NATIVE) return (await import("./native")).signInNative();
   const clientId = googleClientId();
   if (!clientId) {
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: redirectUri() } });
@@ -52,6 +54,7 @@ export async function signInWithGoogle(): Promise<string | null> {
 
 /** Finishes a direct Google sign-in if this page load is Google's redirect back. Returns an error message, or null. */
 export async function completeGoogleSignIn(): Promise<string | null> {
+  if (NATIVE) return (await import("./native")).completeNativeSignIn();
   const h = new URLSearchParams(location.hash.slice(1));
   if (!h.has("id_token") && !h.has("error")) return null;
   history.replaceState(null, "", location.pathname + location.search);
