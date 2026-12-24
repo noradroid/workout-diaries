@@ -206,7 +206,47 @@ Needs JDK 21 or newer and the Android SDK (`ANDROID_HOME`). Run `npm run build:a
 
 App data is left out of Android backups because it holds the session. Without an account, uninstalling the app deletes the diary.
 
-The debug APK is for your own phones. Google Play needs a release build signed with your own key (Android Studio → Build → Generate Signed App Bundle). Raise `versionCode` in `android/app/build.gradle` for each release.
+### Releasing a new version
+
+The debug APK is for your own phones. Google Play needs an app bundle signed with your own key.
+
+**Signing key (once).** Create it outside the repo. `keytool` asks for a password and your name:
+
+```sh
+keytool -genkeypair -v -keystore C:/Users/you/keys/workout-diaries.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create `android/keystore.properties` (gitignored). Use forward slashes in the path, and write any `\` in the password as `\\`:
+
+```properties
+storeFile=C:/Users/you/keys/workout-diaries.jks
+keyAlias=upload
+password=the password you chose
+```
+
+Back up the key and its password.
+
+**Each release:**
+
+1. `npm run release:android -- 1.1` raises `versionCode`, sets the version name to 1.1 (leave out `-- 1.1` to keep the current name), and builds and signs the bundle. If anything fails, the version goes back to what it was.
+2. Upload `android/app/build/outputs/bundle/release/app-release.aab` in Play Console. It goes live after Google's review.
+3. Commit `android/app/build.gradle`, which holds the new version number.
+
+People update when they like, so old versions stay in use: a migration must keep working with the versions already released. Phones with the debug APK must uninstall it before installing from Play, because the signatures differ. That erases a diary kept only on the phone, so sign in first.
+
+### What needs a new version
+
+`VITE_` variables are copied into the app when it is built. Changing `.env` does nothing to an installed app, and anyone with the APK can read them, so never put a secret in one.
+
+| Change | Android app | Website |
+|---|---|---|
+| Google sign-in client | Nothing: the app signs in through Supabase, so change it in the Supabase dashboard (Authentication → Providers → Google) | Also set `VITE_GOOGLE_CLIENT_ID` in Vercel and redeploy |
+| Supabase redirect URLs, policies, migrations | Nothing | Nothing |
+| Supabase project (`VITE_SUPABASE_URL`) or anon key (`VITE_SUPABASE_ANON_KEY`) | New version. Installed ones stop syncing once the old project or key is turned off, so keep it working until people have updated | Set in Vercel and redeploy |
+| The website's address (`VITE_SITE_URL`) | New version, or keep the old address redirecting: installed apps go on making links to it | – |
+| Screens and features | New version | Redeploy |
+
+Moving to another Supabase project also means moving the data and accounts, and everyone signs in again.
 
 ## Claude artifact build
 

@@ -13,6 +13,7 @@
     "build:artifact": "tsc -b && vite build --mode artifact",
     "build:android": "tsc -b && vite build --mode android && cap sync android",
     "android": "npm run build:android && cap run android",
+    "release:android": "node scripts/release-android.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run",
