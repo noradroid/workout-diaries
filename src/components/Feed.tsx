@@ -47,7 +47,7 @@ function WeekPanel({ workouts }: { workouts: Workout[] }) {
   const stats = [
     { v: s.now.activeSec, l: s.last.activeSec, show: s.now.activeSec || s.last.activeSec, fmt: (x: number) => (x ? fmtExact(x) : "0m"), label: "active" },
     { v: s.now.km, l: s.last.km, show: s.now.km || s.last.km, fmt: (x: number) => `${fmtNum(x, 3)} km`, label: "run" },
-    { v: s.now.sets, l: s.last.sets, show: s.now.sets || s.last.sets, fmt: (x: number) => `${x} sets`, label: "lifted" },
+    { v: s.now.sets, l: s.last.sets, show: s.now.sets || s.last.sets, fmt: (x: number) => `${x} sets`, label: "strength" },
   ].filter((x) => x.show);
   return (
     <section className="week" aria-label="This week">

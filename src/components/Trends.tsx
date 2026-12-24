@@ -108,7 +108,7 @@ function RecentMuscleLoad({ workouts, onStart }: { workouts: Workout[]; onStart:
           {[7, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
         </div>
       </div>
-      {recent.length ? <MuscleLoadView activities={recent.flatMap((w) => w.activities)} workouts={workouts} onAdd={(a) => onStart([a])} addLabel="Adds it to your next workout." /> : <div className="empty small">No lifts in this period.</div>}
+      {recent.length ? <MuscleLoadView activities={recent.flatMap((w) => w.activities)} workouts={workouts} onAdd={(a) => onStart([a])} addLabel="Adds it to your next workout." /> : <div className="empty small">No strength work in this period.</div>}
     </div>
   );
 }
@@ -125,7 +125,7 @@ function Exercises({ workouts, acts, plan, onQueue }: { workouts: Workout[]; act
   const exs = exerciseIndex(workouts);
   const charted = exs.filter((e) => metricsFor(e).length);
   const [open, setOpen] = useState<string | null>(() => charted[0]?.key ?? null);
-  if (!exs.length) return <div className="panel"><div className="empty small">Log a lift to see exercise trends.</div></div>;
+  if (!exs.length) return <div className="panel"><div className="empty small">Log a strength exercise to see exercise trends.</div></div>;
   const noNums = exs.filter((e) => !metricsFor(e).length);
 
   return (

@@ -317,14 +317,14 @@ const openComposer = async (user: ReturnType<typeof userEvent.setup>) => {
   return screen.getByRole("dialog");
 };
 /** Picks a type on the empty box, adding a box first if there is none. Returns that box. */
-const addBox = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, type: "Run" | "Lift" | "Pilates") => {
+const addBox = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, type: "Run" | "Strength" | "Pilates") => {
   if (!dialog.querySelector(".act.untyped")) await user.click(within(dialog).getByRole("button", { name: "+ Add activity" }));
   const box = dialog.querySelector(".act.untyped") as HTMLElement;
   await user.click(within(box).getByRole("button", { name: type }));
   return box;
 };
 const addLift = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, text: string) => {
-  const box = await addBox(user, dialog, "Lift");
+  const box = await addBox(user, dialog, "Strength");
   await user.type(within(box).getByPlaceholderText(/^Exercise/), text);
   return box;
 };
@@ -405,7 +405,7 @@ describe("diary", () => {
     expect(within(legs).getByText("6 kg")).toBeInTheDocument();
     expect(within(legs).getByText("Quads")).toBeInTheDocument();
     const brick = screen.getByRole("button", { name: "Brick" }).closest("article") as HTMLElement;
-    expect(within(brick).getByText(/Running \+ Lift · Evening/)).toBeInTheDocument();
+    expect(within(brick).getByText(/Running \+ Strength · Evening/)).toBeInTheDocument();
     expect(within(river).queryByLabelText("Muscles worked")).not.toBeInTheDocument();
 
     const filters = screen.getByRole("group", { name: "Filter by type" });
@@ -413,7 +413,7 @@ describe("diary", () => {
     await user.click(within(filters).getByRole("button", { name: "Running" }));
     expect(screen.queryByRole("button", { name: "Legs" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Brick" })).toBeInTheDocument();
-    await user.click(within(filters).getByRole("button", { name: "Lift" }));
+    await user.click(within(filters).getByRole("button", { name: "Strength" }));
     expect(screen.queryByRole("button", { name: "River loop" })).not.toBeInTheDocument();
   });
 
@@ -608,7 +608,7 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    const box = await addBox(user, dialog, "Lift");
+    const box = await addBox(user, dialog, "Strength");
     const chips = within(box.querySelector(".suggest") as HTMLElement).getAllByRole("button");
     expect(chips).toHaveLength(12);
     const first = chips[0].textContent!;
@@ -653,7 +653,7 @@ describe("composer", () => {
     await ready();
     const dialog = await openComposer(user);
     const box = await addLift(user, dialog, "squat{Enter}");
-    await user.click(within(box).getByRole("button", { name: "Lift, change type" }));
+    await user.click(within(box).getByRole("button", { name: "Strength, change type" }));
     await user.click(within(box).getByRole("button", { name: "Run" }));
     expect(within(dialog).queryByDisplayValue("Squat")).not.toBeInTheDocument();
     await user.type(within(box).getByLabelText("km"), "5.125");
@@ -870,7 +870,7 @@ describe("calendar", () => {
     expect(within(screen.getByRole("dialog")).getByDisplayValue("2026-11-21")).toBeInTheDocument();
   });
 
-  it("switches between runs and lifts with run averages", async () => {
+  it("switches between runs and strength with run averages", async () => {
     db = [workout({ id: "a", date: "2026-12-18", title: "Lift", activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 10 })] }),
           workout({ id: "r1", date: "2026-12-05", title: "Short", activities: [runAct(5, 1800)] }),
           workout({ id: "r2", date: "2026-12-07", title: "Long", activities: [runAct(10, 3600)] })];
@@ -886,7 +886,7 @@ describe("calendar", () => {
       expect(within(month).getByText(l).previousSibling).toHaveTextContent(v);
     expect(screen.getByRole("button", { name: "Fri, 18 Dec, 0 workouts" })).toBeInTheDocument();
 
-    await user.click(within(show).getByRole("button", { name: "Lifts" }));
+    await user.click(within(show).getByRole("button", { name: "Strength" }));
     expect(within(month).getByText("kg volume").previousSibling).toHaveTextContent("300");
     expect(screen.getByRole("button", { name: "Sat, 5 Dec, 0 workouts" })).toBeInTheDocument();
   });

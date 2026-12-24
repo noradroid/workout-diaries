@@ -2,7 +2,7 @@ export type Category = "running" | "resistance" | "pilates";
 export const CATEGORIES: Category[] = ["running", "resistance", "pilates"];
 export const CATEGORY_LABEL: Record<Category, string> = {
   running: "Running",
-  resistance: "Lift",
+  resistance: "Strength",
   pilates: "Pilates",
 };
 

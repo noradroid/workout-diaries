@@ -68,7 +68,7 @@ function Settings({ w, profile }: { w: Workout; profile: Profile }) {
   }, [w.id]);
   useEffect(() => {
     if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 3000);
+    const t = setTimeout(() => { setArmed(false); setMsg("The link is still on. Tap twice to turn it off."); }, 5000);
     return () => clearTimeout(t);
   }, [armed]);
 
@@ -99,7 +99,7 @@ function Settings({ w, profile }: { w: Workout; profile: Profile }) {
   });
   const stop = () => run(async () => {
     await stopSharing(share!.id);
-    setShare(null); setArmed(false); setMsg("Link turned off");
+    setShare(null); setArmed(false); setMsg("Link turned off. The old link no longer works.");
   });
   let url = "";
   if (share) try { url = shareUrl(share.id); } catch { /* no address in this build; copying says so */ }
@@ -129,8 +129,8 @@ function Settings({ w, profile }: { w: Workout; profile: Profile }) {
           {!share ? "Create link and copy" : dirty ? "Save and copy link" : "Copy link"}
         </button>
         {share && (
-          <button className="btn ghost danger big" disabled={busy} onClick={() => (armed ? stop() : setArmed(true))}>
-            {armed ? "Tap again: this link will stop for good" : "Turn off link"}
+          <button className="btn ghost danger big" disabled={busy} onClick={() => { if (armed) stop(); else { setMsg(""); setArmed(true); } }}>
+            {armed ? "Tap again to turn it off for good" : "Turn off link"}
           </button>
         )}
       </div>

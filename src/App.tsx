@@ -83,7 +83,7 @@ function Login({ initialError, hasDiary, onSkip }: { initialError: string; hasDi
   return (
     <div className="center login">
       <h1>workout diaries</h1>
-      <p className="muted">Log runs, lifts and pilates. See your month at a glance and watch the numbers move.</p>
+      <p className="muted">Log runs, strength and pilates. See your month at a glance and watch the numbers move.</p>
       <button className="btn primary" onClick={async () => {
         setErr("");
         try { const e = await signInWithGoogle(); if (e) setErr(e); } catch (e) { setErr((e as Error).message); }

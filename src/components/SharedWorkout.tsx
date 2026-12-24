@@ -15,6 +15,14 @@ export function SharedWorkout({ id }: { id: string }) {
     try { setShared(await getSharedWorkout(id)); } catch (e) { setError((e as Error).message); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  // A page left open would keep showing a workout after its link is turned off, so check again on every return to it.
+  useEffect(() => {
+    if (!id) return;
+    const recheck = () => { if (document.visibilityState === "visible") getSharedWorkout(id).then(setShared, () => undefined); };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("pageshow", recheck);
+    return () => { document.removeEventListener("visibilitychange", recheck); window.removeEventListener("pageshow", recheck); };
+  }, [id]);
   useEffect(() => { if (shared) document.title = `${headline(shared.w)} · workout diaries`; }, [shared]);
 
   return (

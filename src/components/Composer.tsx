@@ -11,7 +11,7 @@ import { defaultMuscles, type MuscleSet } from "../lib/muscles";
 import { TimeInput } from "./TimeInput";
 
 /** custom: the muscles were chosen by hand (or saved before), so they no longer follow the name.
- *  typed: false for a fresh box where Run / Lift / Pilates hasn't been picked yet. Its name is empty, so it is never saved. */
+ *  typed: false for a fresh box where Run / Strength / Pilates hasn't been picked yet. Its name is empty, so it is never saved. */
 type Row = Activity & { k: string; custom: boolean; typed: boolean };
 let seq = 0;
 const withKey = (a: Activity): Row => ({
@@ -19,7 +19,7 @@ const withKey = (a: Activity): Row => ({
   k: `a${++seq}`, custom: a.primaryMuscles.length > 0 || a.secondaryMuscles.length > 0, typed: true,
 });
 const blankRow = (): Row => ({ ...withKey(newActivity("resistance")), typed: false });
-/** Fills a lift from the last time it was done, hand-picked muscles included. */
+/** Fills a strength exercise from the last time it was done, hand-picked muscles included. */
 const fromHistory = ({ name, last }: ExerciseSummary): Partial<Row> => ({
   name, sets: last.sets, reps: last.reps, weightKg: last.weightKg, durationSec: last.durationSec,
   primaryMuscles: [...last.primaryMuscles], secondaryMuscles: [...last.secondaryMuscles],
@@ -247,7 +247,7 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
 /* ---------- one activity ---------- */
 
 const TYPES: { c: Category; label: string }[] = [
-  { c: "running", label: "Run" }, { c: "resistance", label: "Lift" }, { c: "pilates", label: "Pilates" },
+  { c: "running", label: "Run" }, { c: "resistance", label: "Strength" }, { c: "pilates", label: "Pilates" },
 ];
 
 function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onRemove }: {

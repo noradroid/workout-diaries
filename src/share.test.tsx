@@ -90,11 +90,19 @@ describe("sharing a workout", () => {
     const user = await openSheet();
     await user.click(await button("Turn off link"));
     expect(h.share.stopSharing).not.toHaveBeenCalled();
-    await user.click(await button("Tap again: this link will stop for good"));
+    await user.click(await button("Tap again to turn it off for good"));
     expect(h.share.stopSharing).toHaveBeenCalledWith(ID);
     await button("Create link and copy");
     expect(screen.queryByLabelText("Share link")).not.toBeInTheDocument();
   });
+
+  it("says the link is still on when the second tap never comes", async () => {
+    stored = { id: ID, name: null, photo: null, showNotes: false };
+    const user = await openSheet();
+    await user.click(await button("Turn off link"));
+    expect(await screen.findByText(/The link is still on/, undefined, { timeout: 7000 })).toBeInTheDocument();
+    expect(h.share.stopSharing).not.toHaveBeenCalled();
+  }, 10000);
 
   it("shows save errors, and the link when copying is refused", async () => {
     const user = await openSheet();
@@ -139,6 +147,19 @@ describe("opening a link", () => {
     expect(h.share.getSharedWorkout).toHaveBeenCalledWith(ID);
     expect(h.getSession).not.toHaveBeenCalled();
     expect(h.api.listWorkouts).not.toHaveBeenCalled();
+  });
+
+  it("stops showing the workout when the link was turned off while the page was open", async () => {
+    h.share.getSharedWorkout.mockResolvedValueOnce({ name: null, photo: null, w });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Leg day" });
+    h.share.getSharedWorkout.mockRejectedValueOnce(new Error("offline")); // keeps what is there
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(h.share.getSharedWorkout).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("heading", { name: "Leg day" })).toBeInTheDocument();
+    h.share.getSharedWorkout.mockResolvedValueOnce(null);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText("This link doesn't work")).toBeInTheDocument();
   });
 
   it("shows the name the sharer chose", async () => {
