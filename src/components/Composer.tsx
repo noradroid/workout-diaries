@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, Category, TimeOfDay, Workout, WorkoutInput } from "../lib/types";
-import { CATEGORY_LABEL, DIFFICULTY_MAX, difficultyLabel, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
+import { DIFFICULTY_MAX, difficultyLabel, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
 import { addDays, cap, fmtPace, nameKey, relDay, sortWorkouts, summary, todayStr } from "../lib/format";
 import { formatWorkoutText, parseWorkoutText } from "../lib/parse";
 import { STARTER_EXERCISES } from "../lib/stale";
@@ -10,20 +10,34 @@ import { MuscleLoadView, MusclePicker } from "./Muscles";
 import { defaultMuscles, type MuscleSet } from "../lib/muscles";
 import { TimeInput } from "./TimeInput";
 
-/** custom: the muscles were chosen by hand (or saved before), so they no longer follow the name. */
-type Row = Activity & { k: string; custom: boolean };
+/** custom: the muscles were chosen by hand (or saved before), so they no longer follow the name.
+ *  typed: false for a fresh box where Run / Lift / Pilates hasn't been picked yet. Its name is empty, so it is never saved. */
+type Row = Activity & { k: string; custom: boolean; typed: boolean };
 let seq = 0;
 const withKey = (a: Activity): Row => ({
   ...a, targetAreas: [...a.targetAreas], primaryMuscles: [...a.primaryMuscles], secondaryMuscles: [...a.secondaryMuscles],
-  k: `a${++seq}`, custom: a.primaryMuscles.length > 0 || a.secondaryMuscles.length > 0,
+  k: `a${++seq}`, custom: a.primaryMuscles.length > 0 || a.secondaryMuscles.length > 0, typed: true,
+});
+const blankRow = (): Row => ({ ...withKey(newActivity("resistance")), typed: false });
+/** Fills a lift from the last time it was done, hand-picked muscles included. */
+const fromHistory = ({ name, last }: ExerciseSummary): Partial<Row> => ({
+  name, sets: last.sets, reps: last.reps, weightKg: last.weightKg, durationSec: last.durationSec,
+  primaryMuscles: [...last.primaryMuscles], secondaryMuscles: [...last.secondaryMuscles],
+  custom: last.primaryMuscles.length > 0 || last.secondaryMuscles.length > 0,
 });
 /** What a row trains: hand-picked muscles, or the live suggestion from its name. Runs and pilates track none. */
 const rowMuscles = (r: Row): MuscleSet =>
   r.category !== "resistance" ? { primary: [], secondary: [] }
   : r.custom ? { primary: r.primaryMuscles, secondary: r.secondaryMuscles } : defaultMuscles(r);
-const toActivity = ({ k: _k, custom: _c, ...a }: Row): Activity => {
-  const m = rowMuscles({ ...a, k: "", custom: _c });
+const toActivity = ({ k: _k, custom: _c, typed: _t, ...a }: Row): Activity => {
+  const m = rowMuscles({ ...a, k: "", custom: _c, typed: true });
   return { ...a, primaryMuscles: m.primary, secondaryMuscles: m.secondary };
+};
+
+const shuffle = <T,>(xs: T[]) => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
 };
 
 /** Session length from timed activities (run + pilates), used when total time is left blank. */
@@ -50,11 +64,12 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
   // A total that only repeats the run and pilates times is left blank, so it follows them when they change.
   const [d, setD] = useState<WorkoutInput>(() =>
     initial.durationSec != null && initial.durationSec === derivedSec(initial.activities) ? { ...initial, durationSec: null } : initial);
-  const [rows, setRows] = useState<Row[]>(() => initial.activities.map(withKey));
+  const [rows, setRows] = useState<Row[]>(() => (initial.activities.length ? initial.activities.map(withKey) : [blankRow()]));
   const [more, setMore] = useState(Boolean(d.durationSec || initial.difficulty || initial.title || initial.notes));
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
+  const [starters] = useState(() => shuffle(STARTER_EXERCISES)); // a fresh random order each time the composer opens
   const listEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,17 +85,19 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
   const upd = (k: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.k === k ? { ...r, ...patch } : r)));
   const remove = (k: string) => setRows((rs) => rs.filter((r) => r.k !== k));
   const add = (...as: Activity[]) => {
-    setRows((rs) => [...rs, ...as.map(withKey)]);
+    setRows((rs) => [...rs.filter((r) => r.typed), ...as.map(withKey)]);
     setMsg("");
     setTimeout(() => listEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
   };
-  const addExercise = (name: string, known?: ExerciseSummary) => {
-    const a = newActivity("resistance", name);
-    if (known) Object.assign(a, {
-      name: known.name, sets: known.last.sets, reps: known.last.reps, weightKg: known.last.weightKg, durationSec: known.last.durationSec,
-      primaryMuscles: known.last.primaryMuscles, secondaryMuscles: known.last.secondaryMuscles,
-    });
-    add(a);
+  const addBox = () => {
+    setRows((rs) => [...rs, blankRow()]);
+    setMsg("");
+    setTimeout(() => listEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+  };
+  /** Switching type starts the box over for that type, keeping only its note. */
+  const setType = (r: Row, c: Category) => {
+    if (r.typed && r.category === c) return;
+    upd(r.k, { ...newActivity(c), note: r.note, custom: false, typed: true });
   };
 
   async function save() {
@@ -144,7 +161,7 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
           </div>
 
           {/* Start from a past workout */}
-          {!d.id && rows.length === 0 && recent.length > 0 && (
+          {!d.id && !rows.some((r) => r.typed) && recent.length > 0 && (
             <div className="block">
               <div className="lbl">Start from</div>
               <div className="start-list">
@@ -180,19 +197,14 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
             )}
             <div className="act-list">
               {rows.map((r) => (
-                <ActivityEditor key={r.k} row={r} exercises={exercises}
-                  onChange={(p) => upd(r.k, p)} onRemove={() => remove(r.k)} />
+                <ActivityEditor key={r.k} row={r} exercises={exercises} starters={starters}
+                  taken={new Set(rows.filter((x) => x.k !== r.k && x.category === "resistance").map((x) => nameKey(x.name)))}
+                  onType={(c) => setType(r, c)} onChange={(p) => upd(r.k, p)} onRemove={() => remove(r.k)} />
               ))}
               <div ref={listEnd} />
+              <button className="add-act" onClick={addBox}>+ Add activity</button>
             </div>
           </div>
-
-          <AddBar
-            exercises={exercises}
-            taken={new Set(rows.map((r) => nameKey(r.name)))}
-            onExercise={addExercise}
-            onCategory={(c) => add(newActivity(c))}
-          />
 
           {/* Details */}
           <button className="disclose" aria-expanded={more} onClick={() => setMore(!more)}>
@@ -250,28 +262,72 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
 
 /* ---------- one activity ---------- */
 
-function ActivityEditor({ row, exercises, onChange, onRemove }: {
-  row: Row; exercises: ExerciseSummary[]; onChange: (p: Partial<Row>) => void; onRemove: () => void;
+const TYPES: { c: Category; label: string }[] = [
+  { c: "running", label: "Run" }, { c: "resistance", label: "Lift" }, { c: "pilates", label: "Pilates" },
+];
+
+function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onRemove }: {
+  row: Row; exercises: ExerciseSummary[]; starters: string[]; taken: Set<string>;
+  onType: (c: Category) => void; onChange: (p: Partial<Row>) => void; onRemove: () => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(Boolean(row.note));
-  const timeMode = row.category === "resistance" && row.reps == null && row.durationSec != null;
-  const prev = row.category === "resistance" ? exercises.find((e) => e.key === nameKey(row.name)) : undefined;
+  const [naming, setNaming] = useState(false);
+  const lift = row.typed && row.category === "resistance";
+  const timeMode = lift && row.reps == null && row.durationSec != null;
+  const prev = lift ? exercises.find((e) => e.key === nameKey(row.name)) : undefined;
+  const qk = nameKey(row.name);
+  const limit = qk ? 8 : 12;
+  const matches = lift && naming
+    ? exercises.filter((e) => !taken.has(e.key) && e.key !== qk && (!qk || e.key.includes(qk) || e.name.toLowerCase().includes(row.name.toLowerCase()))).slice(0, limit)
+    : [];
+  // Fill the rest from the library, so someone with little or no history still gets ideas.
+  const extra = lift && naming
+    ? starters.filter((n) => { const k = nameKey(n); return k !== qk && !taken.has(k) && (!qk || k.includes(qk)) && !exercises.some((e) => e.key === k); })
+      .slice(0, limit - matches.length)
+    : [];
+  const pick = (e: ExerciseSummary) => { onChange(fromHistory(e)); setNaming(false); };
 
   return (
-    <div className={`act ${row.category}`}>
+    <div className={`act ${row.typed ? row.category : "untyped"}`}>
       <div className="act-head">
-        <span className={`dot ${row.category}`} aria-hidden />
-        {row.category === "resistance" ? (
-          <input className="act-name" type="text" list="exnames" value={row.name} placeholder="Exercise name"
-            onChange={(e) => onChange({ name: e.target.value })} />
-        ) : (
-          <span className="act-name static">{row.name || CATEGORY_LABEL[row.category]}</span>
-        )}
+        <div className="type-seg" role="group" aria-label="Activity type">
+          {TYPES.map(({ c, label }) => (
+            <button key={c} className={c} aria-pressed={row.typed && row.category === c} onClick={() => onType(c)}>
+              <span className={`dot ${c}`} aria-hidden />{label}
+            </button>
+          ))}
+        </div>
         <button className="x" aria-label={`Remove ${row.name || "activity"}`} onClick={onRemove}>×</button>
       </div>
 
-      {row.category === "resistance" && (
+      {!row.typed && <div className="hint pick-hint">Pick what you did.</div>}
+
+      {lift && (
         <>
+          <input className="act-name-input" type="text" value={row.name} placeholder="Exercise, e.g. Shoulder press"
+            autoFocus={!row.name} enterKeyHint="done"
+            onFocus={() => setNaming(true)}
+            onBlur={() => {
+              const name = cap(row.name.trim());
+              if (name !== row.name) onChange({ name });
+              setTimeout(() => setNaming(false), 150);
+            }}
+            onChange={(e) => { onChange({ name: e.target.value }); setNaming(true); }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              const exact = exercises.find((x) => x.key === qk);
+              if (exact && row.sets == null && row.reps == null) pick(exact); else (e.target as HTMLInputElement).blur();
+            }} />
+          {matches.length + extra.length > 0 && (
+            <div className="chips suggest">
+              {matches.map((e) => (
+                <button key={e.key} className="chip sm" onMouseDown={(ev) => ev.preventDefault()} onClick={() => pick(e)}>{e.name}</button>
+              ))}
+              {extra.map((n) => (
+                <button key={n} className="chip sm" onMouseDown={(ev) => ev.preventDefault()} onClick={() => { onChange({ name: n }); setNaming(false); }}>{n}</button>
+              ))}
+            </div>
+          )}
           {prev && <div className="hint">Last time {relDay(prev.lastDate)}: {summary(prev.last) || "no numbers"}</div>}
           <div className="steppers">
             <Stepper label="sets" value={row.sets} onChange={(v) => onChange({ sets: v })} min={1} />
@@ -290,7 +346,12 @@ function ActivityEditor({ row, exercises, onChange, onRemove }: {
         </>
       )}
 
-      {row.category === "running" && <RunFields row={row} onChange={onChange} />}
+      {row.category === "running" && (
+        <>
+          <RunFields row={row} onChange={onChange} />
+          {!noteOpen && <div className="act-foot"><span /><button className="link" onClick={() => setNoteOpen(true)}>+ note</button></div>}
+        </>
+      )}
 
       {row.category === "pilates" && (
         <>
@@ -308,13 +369,13 @@ function ActivityEditor({ row, exercises, onChange, onRemove }: {
         </>
       )}
 
-      {row.category === "resistance" && (
+      {lift && row.name.trim() && (
         <MusclePicker value={rowMuscles(row)} custom={row.custom}
           onChange={(m) => onChange({ primaryMuscles: m.primary, secondaryMuscles: m.secondary, custom: true })}
           onReset={() => onChange({ primaryMuscles: [], secondaryMuscles: [], custom: false })} />
       )}
 
-      {noteOpen && (
+      {row.typed && noteOpen && (
         <input className="act-note" type="text" placeholder="Note" value={row.note} autoFocus={!row.note}
           onChange={(e) => onChange({ note: e.target.value })} />
       )}
@@ -332,68 +393,5 @@ function RunFields({ row, onChange }: { row: Row; onChange: (p: Partial<Activity
       </div>
       {p && <div className="hint">Pace {p} /km</div>}
     </>
-  );
-}
-
-/* ---------- add bar ---------- */
-
-const shuffle = <T,>(xs: T[]) => {
-  const a = [...xs];
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-};
-
-function AddBar({ exercises, taken, onExercise, onCategory }: {
-  exercises: ExerciseSummary[];
-  taken: Set<string>;
-  onExercise: (name: string, known?: ExerciseSummary) => void;
-  onCategory: (c: Category) => void;
-}) {
-  const [q, setQ] = useState("");
-  const [starters] = useState(() => shuffle(STARTER_EXERCISES)); // a fresh random order each time the composer opens
-  const qk = nameKey(q);
-  const limit = q ? 8 : 12;
-  const matches = exercises
-    .filter((e) => !taken.has(e.key) && (!qk || e.key.includes(qk) || e.name.toLowerCase().includes(q.toLowerCase())))
-    .slice(0, limit);
-  // Fill the rest from the library, so someone with little or no history still gets ideas.
-  const knownKeys = new Set(exercises.map((e) => e.key));
-  const extra = starters
-    .filter((n) => { const k = nameKey(n); return !knownKeys.has(k) && !taken.has(k) && (!qk || k.includes(qk)); })
-    .slice(0, limit - matches.length);
-  const exact = exercises.find((e) => e.key === qk);
-  const pick = (name: string, known?: ExerciseSummary) => { onExercise(name, known); setQ(""); };
-  // What Enter or the Add button adds: the exact or first matching past exercise, else the typed name.
-  const target = exact ?? (matches[0] && qk && matches[0].key.startsWith(qk) ? matches[0] : undefined);
-  const targetName = target ? target.name : cap(q.trim());
-  const submit = () => { if (q.trim()) pick(targetName, target); };
-
-  return (
-    <div className="block addbar">
-      <datalist id="exnames">{exercises.map((e) => <option key={e.key} value={e.name} />)}</datalist>
-      <div className="lbl">Add</div>
-      <div className="add-types">
-        <button className="add-type running" onClick={() => onCategory("running")}><span className="dot running" />Run</button>
-        <button className="add-type pilates" onClick={() => onCategory("pilates")}><span className="dot pilates" />Pilates</button>
-      </div>
-      <div className="search">
-        <span className="dot resistance" aria-hidden />
-        <input type="text" value={q} placeholder="Add an exercise, e.g. Shoulder press" enterKeyHint="done"
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) { e.preventDefault(); submit(); } }} />
-        {q.trim() && (
-          <button className="btn primary sm search-add" onClick={submit}
-            aria-label={`Add "${targetName}"`}>+ Add</button>
-        )}
-      </div>
-      {(matches.length > 0 || extra.length > 0) && (
-        <div className="chips suggest">
-          {matches.map((e) => (
-            <button key={e.key} className="chip sm" onClick={() => pick(e.name, e)} title={summary(e.last)}>{e.name}</button>
-          ))}
-          {extra.map((n) => <button key={n} className="chip sm" onClick={() => pick(n)}>{n}</button>)}
-        </div>
-      )}
-    </div>
   );
 }

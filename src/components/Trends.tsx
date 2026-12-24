@@ -125,7 +125,7 @@ function Exercises({ workouts, acts, plan, onQueue }: { workouts: Workout[]; act
   const exs = exerciseIndex(workouts);
   const charted = exs.filter((e) => metricsFor(e).length);
   const [open, setOpen] = useState<string | null>(() => charted[0]?.key ?? null);
-  if (!exs.length) return <div className="panel"><div className="empty small">Log a resistance workout to see exercise trends.</div></div>;
+  if (!exs.length) return <div className="panel"><div className="empty small">Log a lift to see exercise trends.</div></div>;
   const noNums = exs.filter((e) => !metricsFor(e).length);
 
   return (

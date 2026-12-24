@@ -316,6 +316,18 @@ const openComposer = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: "Log a workout" }));
   return screen.getByRole("dialog");
 };
+/** Picks a type on the empty box, adding a box first if there is none. Returns that box. */
+const addBox = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, type: "Run" | "Lift" | "Pilates") => {
+  if (!dialog.querySelector(".act.untyped")) await user.click(within(dialog).getByRole("button", { name: "+ Add activity" }));
+  const box = dialog.querySelector(".act.untyped") as HTMLElement;
+  await user.click(within(box).getByRole("button", { name: type }));
+  return box;
+};
+const addLift = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, text: string) => {
+  const box = await addBox(user, dialog, "Lift");
+  await user.type(within(box).getByPlaceholderText(/^Exercise/), text);
+  return box;
+};
 const saveButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: /^Save workout|^Add an activity/ });
 
 describe("diary", () => {
@@ -393,7 +405,7 @@ describe("diary", () => {
     expect(within(legs).getByText("6 kg")).toBeInTheDocument();
     expect(within(legs).getByText("Quads")).toBeInTheDocument();
     const brick = screen.getByRole("button", { name: "Brick" }).closest("article") as HTMLElement;
-    expect(within(brick).getByText(/Running \+ Resistance · Evening/)).toBeInTheDocument();
+    expect(within(brick).getByText(/Running \+ Lift · Evening/)).toBeInTheDocument();
     expect(within(river).queryByLabelText("Muscles worked")).not.toBeInTheDocument();
 
     const filters = screen.getByRole("group", { name: "Filter by type" });
@@ -401,7 +413,7 @@ describe("diary", () => {
     await user.click(within(filters).getByRole("button", { name: "Running" }));
     expect(screen.queryByRole("button", { name: "Legs" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Brick" })).toBeInTheDocument();
-    await user.click(within(filters).getByRole("button", { name: "Resistance" }));
+    await user.click(within(filters).getByRole("button", { name: "Lift" }));
     expect(screen.queryByRole("button", { name: "River loop" })).not.toBeInTheDocument();
   });
 
@@ -547,7 +559,7 @@ describe("composer", () => {
     await user.click(within(dialog).getByLabelText("Workout as text"));
     await user.paste("3 shoulder press 3kg x 18\n2 plank 60s");
     await user.click(within(dialog).getByRole("button", { name: "Add these" }));
-    expect(within(dialog).getAllByPlaceholderText("Exercise name").map((i) => (i as HTMLInputElement).value)).toEqual(["Shoulder press", "Plank"]);
+    expect(within(dialog).getAllByPlaceholderText(/^Exercise/).map((i) => (i as HTMLInputElement).value)).toEqual(["Shoulder press", "Plank"]);
     expect(within(dialog).getByRole("heading", { name: "Trained in this session" })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Additional details" }));
@@ -571,16 +583,14 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    const search = within(dialog).getByPlaceholderText(/Add an exercise/);
-
-    await user.type(search, "bic");
+    await addLift(user, dialog, "bic");
     await user.click(within(dialog).getByRole("button", { name: "Bicep curl" }));
     expect(within(dialog).getByText("Last time Thu, 10 Dec: 3 × 12 · 3 kg")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("reps")).toHaveValue("12");
     await user.click(within(dialog).getByRole("button", { name: "More reps" }));
 
-    await user.type(search, "row{Enter}");
-    await user.type(search, "plank{Enter}");
+    await addLift(user, dialog, "row{Enter}");
+    await addLift(user, dialog, "plank{Enter}");
     const kg = within(dialog).getAllByLabelText("kg");
     await user.type(kg[1], "2.5");
     await user.tab();
@@ -593,27 +603,53 @@ describe("composer", () => {
     ]);
   });
 
-  it("suggests starter exercises with no history, adds with a button and edits the list as text", async () => {
+  it("suggests starter exercises with no history, and edits the list as text", async () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    const chips = within(dialog.querySelector(".suggest") as HTMLElement).getAllByRole("button");
+    expect(within(dialog).getByText("Pick what you did.")).toBeInTheDocument();
+    const box = await addBox(user, dialog, "Lift");
+    const chips = within(box.querySelector(".suggest") as HTMLElement).getAllByRole("button");
     expect(chips).toHaveLength(12);
     const first = chips[0].textContent!;
     await user.click(chips[0]);
     expect(within(dialog).getByDisplayValue(first)).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: first })).not.toBeInTheDocument();
 
-    const search = within(dialog).getByPlaceholderText(/Add an exercise/);
-    expect(within(dialog).queryByRole("button", { name: /^Add "/ })).not.toBeInTheDocument();
-    await user.type(search, "incline push up");
-    await user.click(within(dialog).getByRole("button", { name: 'Add "Incline push up"' }));
+    await addLift(user, dialog, "incline push up{Enter}");
     expect(within(dialog).getByDisplayValue("Incline push up")).toBeInTheDocument();
-    expect(search).toHaveValue("");
 
     expect(within(dialog).queryByRole("button", { name: "Paste a list" })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Edit as text" }));
     expect((within(dialog).getByLabelText("Workout as text") as HTMLTextAreaElement).value).toMatch(/\n- incline push up$/);
+  });
+
+  it("fills last time's numbers and hand-picked muscles on Enter", async () => {
+    db = [workout({ date: "2026-12-10", activities: [ex("Mystery move", { sets: 3, reps: 12, primaryMuscles: ["Calves"] })] })];
+    const { user } = await setup();
+    await ready();
+    const dialog = await openComposer(user);
+    await addLift(user, dialog, "mystery move{Enter}");
+    await user.click(saveButton(dialog));
+    await waitFor(() => expect(h.api.saveWorkout).toHaveBeenCalled());
+    expect(lastSaved().activities).toMatchObject([{ name: "Mystery move", sets: 3, reps: 12, primaryMuscles: ["Calves"], secondaryMuscles: [] }]);
+  });
+
+  it("starts a box over when its type changes, and ignores boxes left empty", async () => {
+    const { user } = await setup();
+    await ready();
+    const dialog = await openComposer(user);
+    const box = await addLift(user, dialog, "squat{Enter}");
+    await user.click(within(box).getByRole("button", { name: "Run" }));
+    expect(within(dialog).queryByDisplayValue("Squat")).not.toBeInTheDocument();
+    await user.type(within(box).getByLabelText("km"), "5.125");
+    await user.tab();
+    await user.click(within(dialog).getByRole("button", { name: "+ Add activity" }));
+    expect(saveButton(dialog)).toHaveAccessibleName("Save workout · 1 activity");
+    await user.click(saveButton(dialog));
+    await waitFor(() => expect(h.api.saveWorkout).toHaveBeenCalled());
+    expect(lastSaved().activities).toHaveLength(1);
+    expect(lastSaved().activities).toMatchObject([{ category: "running", name: "Run", sets: null }]);
   });
 
   it("says when an empty list is added", async () => {
@@ -630,7 +666,7 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    await user.type(within(dialog).getByPlaceholderText(/Add an exercise/), "wall sit{Enter}");
+    await addLift(user, dialog, "wall sit{Enter}");
     await user.type(within(dialog).getByLabelText("reps"), "12");
     await user.tab();
     await user.click(within(dialog).getByRole("button", { name: "Time" }));
@@ -644,7 +680,7 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    await user.click(within(dialog).getByRole("button", { name: "Run" }));
+    await addBox(user, dialog, "Run");
     await user.click(saveButton(dialog));
     expect(within(dialog).getByText("Add a distance or time for your run.")).toBeInTheDocument();
 
@@ -664,12 +700,12 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    await user.click(within(dialog).getByRole("button", { name: "Pilates" }));
+    await addBox(user, dialog, "Pilates");
     await user.click(within(dialog).getByRole("button", { name: "Core" }));
     await user.click(within(dialog).getByRole("button", { name: "Glutes" }));
     await user.click(within(dialog).getByRole("button", { name: "Core" }));
     await user.type(within(dialog).getByLabelText("time minutes"), "30");
-    await user.click(within(dialog).getByRole("button", { name: "Run" }));
+    await addBox(user, dialog, "Run");
     await user.type(within(dialog).getByLabelText("km"), "3");
     await user.tab();
     await user.click(saveButton(dialog));
@@ -685,7 +721,7 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    await user.type(within(dialog).getByPlaceholderText(/Add an exercise/), "mystery move{Enter}");
+    await addLift(user, dialog, "mystery move{Enter}");
     expect(within(dialog).getByText("No muscles set")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Set muscles" }));
     await user.click(within(dialog).getByRole("button", { name: "Glutes: not worked" }));
@@ -766,8 +802,8 @@ describe("composer", () => {
     const { user } = await setup();
     await ready();
     const dialog = await openComposer(user);
-    await user.click(within(dialog).getByRole("button", { name: "Run" }));
-    await user.click(within(dialog).getByRole("button", { name: "Pilates" }));
+    await addBox(user, dialog, "Run");
+    await addBox(user, dialog, "Pilates");
     expect(within(dialog).queryByRole("button", { name: /^(Set muscles|Edit)$/ })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("heading", { name: "Trained in this session" })).not.toBeInTheDocument();
   });
@@ -829,7 +865,7 @@ describe("calendar", () => {
     expect(within(screen.getByRole("dialog")).getByDisplayValue("2026-11-21")).toBeInTheDocument();
   });
 
-  it("switches between runs and resistance with run averages", async () => {
+  it("switches between runs and weights with run averages", async () => {
     db = [workout({ id: "a", date: "2026-12-18", title: "Lift", activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 10 })] }),
           workout({ id: "r1", date: "2026-12-05", title: "Short", activities: [runAct(5, 1800)] }),
           workout({ id: "r2", date: "2026-12-07", title: "Long", activities: [runAct(10, 3600)] })];
@@ -845,7 +881,7 @@ describe("calendar", () => {
       expect(within(month).getByText(l).previousSibling).toHaveTextContent(v);
     expect(screen.getByRole("button", { name: "Fri, 18 Dec, 0 workouts" })).toBeInTheDocument();
 
-    await user.click(within(show).getByRole("button", { name: "Resistance" }));
+    await user.click(within(show).getByRole("button", { name: "Weights" }));
     expect(within(month).getByText("kg volume").previousSibling).toHaveTextContent("300");
     expect(screen.getByRole("button", { name: "Sat, 5 Dec, 0 workouts" })).toBeInTheDocument();
   });

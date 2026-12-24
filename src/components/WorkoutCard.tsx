@@ -4,7 +4,7 @@ import { cap, fmtDur, fmtNum, fmtPace, pace } from "../lib/format";
 import { cardStats, headline, liftSummary, type Stat } from "../lib/summary";
 import { MuscleChips } from "./Muscles";
 
-/** "Resistance · Evening · from GPX" */
+/** "Lift · Evening · from GPX" */
 export function kicker(w: Workout) {
   return [categoriesOf(w).map((c) => CATEGORY_LABEL[c]).join(" + "), cap(w.timeOfDay), w.source !== "manual" ? `from ${w.source.toUpperCase()}` : ""]
     .filter(Boolean).join(" · ");
