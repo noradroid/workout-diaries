@@ -676,6 +676,26 @@ describe("composer", () => {
     expect(within(dialog).getByLabelText("Workout as text")).toBeInTheDocument();
   });
 
+  it("removes an accidental weight with − at 0", async () => {
+    const { user } = await setup();
+    await ready();
+    const dialog = await openComposer(user);
+    await addLift(user, dialog, "push up{Enter}");
+    const kg = within(dialog).getByLabelText("kg");
+    const less = within(dialog).getByRole("button", { name: "Less kg" });
+    await user.click(within(dialog).getByRole("button", { name: "More kg" }));
+    expect(kg).toHaveValue("0.5");
+    await user.click(less);
+    expect(kg).toHaveValue("0");
+    await user.click(less);
+    expect(kg).toHaveValue("");
+    await user.click(less);
+    expect(kg).toHaveValue("");
+    await user.click(saveButton(dialog));
+    await waitFor(() => expect(h.api.saveWorkout).toHaveBeenCalled());
+    expect(lastSaved().activities).toMatchObject([{ name: "Push up", weightKg: null }]);
+  });
+
   it("switches an exercise to timed holds", async () => {
     const { user } = await setup();
     await ready();

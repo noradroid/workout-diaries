@@ -57,7 +57,7 @@ function AmountEditor({ activity, onChange, onDone }: { activity: Activity; onCh
         {timeMode
           ? <Stepper label="secs" value={a.durationSec} step={5} onChange={(v) => set({ durationSec: v })} />
           : <Stepper label="reps" value={a.reps} onChange={(v) => set({ reps: v })} />}
-        <Stepper label="kg" value={a.weightKg} step={0.5} dp={2} onChange={(v) => set({ weightKg: v })} />
+        <Stepper clearable label="kg" value={a.weightKg} step={0.5} dp={2} onChange={(v) => set({ weightKg: v })} />
       </div>
       <div className="act-foot">
         <div className="mini-seg" role="group" aria-label="Measure by">

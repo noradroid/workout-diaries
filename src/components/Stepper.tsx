@@ -7,12 +7,13 @@ interface Props {
   step?: number;
   min?: number;
   dp?: number; // decimals allowed when typing
+  clearable?: boolean; // − at the minimum empties the field, for values that can be left out
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** Number field with large − / + buttons. Tap the number to type. */
-export function Stepper({ label, value, onChange, step = 1, min = 0, dp = 0 }: Props) {
+export function Stepper({ label, value, onChange, step = 1, min = 0, dp = 0, clearable = false }: Props) {
   const [text, setText] = useState(value == null ? "" : String(value));
   useEffect(() => { setText(value == null ? "" : String(value)); }, [value]);
 
@@ -23,7 +24,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, dp = 0 }: P
   const bump = (dir: 1 | -1) => {
     const base = value ?? (dir > 0 ? 0 : step);
     const next = round(Math.max(min, base + dir * step));
-    onChange(dir < 0 && value == null ? null : next);
+    onChange(dir < 0 && (value == null || (clearable && value <= min)) ? null : next);
   };
 
   return (
@@ -35,7 +36,7 @@ export function Stepper({ label, value, onChange, step = 1, min = 0, dp = 0 }: P
           inputMode={dp ? "decimal" : "numeric"}
           aria-label={label}
           value={text}
-          placeholder="0"
+          placeholder={clearable ? "–" : "0"}
           onFocus={(e) => e.target.select()}
           onChange={(e) => setText(e.target.value)}
           onBlur={(e) => commit(e.target.value)}

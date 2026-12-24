@@ -332,7 +332,7 @@ function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onR
             {timeMode
               ? <Stepper label="secs" value={row.durationSec} step={5} onChange={(v) => onChange({ durationSec: v })} />
               : <Stepper label="reps" value={row.reps} onChange={(v) => onChange({ reps: v })} />}
-            <Stepper label="kg" value={row.weightKg} step={0.5} dp={2} onChange={(v) => onChange({ weightKg: v })} />
+            <Stepper clearable label="kg" value={row.weightKg} step={0.5} dp={2} onChange={(v) => onChange({ weightKg: v })} />
           </div>
           <div className="act-foot">
             <div className="mini-seg" role="group" aria-label="Measure by">
