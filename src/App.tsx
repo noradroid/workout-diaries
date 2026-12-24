@@ -60,6 +60,8 @@ function SupabaseApp() {
     return () => { live = false; data.subscription.unsubscribe(); };
   }, []);
 
+  useEffect(() => { if (session === null) local.markSignedOut(); }, [session]);
+
   if (session === undefined) return <div className="center muted">Loading</div>;
   if (session && !drafting) { // a sign-in from another tab waits for the draft, which then syncs too
     const user: local.Owner = { id: session.user.id, email: session.user.email ?? "" };

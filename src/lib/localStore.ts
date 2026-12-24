@@ -11,10 +11,12 @@ export interface LocalDiary {
   changed: string[]; // ids of workouts and plan items added or edited since the last sync
   deletedWorkouts: string[];
   deletedPlan: string[];
+  before: Record<string, Workout>; // synced workouts edited or deleted since, as they were
+  signedOut: boolean; // used signed out since the last sync, so the account may have moved on
 }
 
 export const LOCAL_KEY = "wd-local";
-const empty = (): LocalDiary => ({ owner: null, workouts: [], plan: [], changed: [], deletedWorkouts: [], deletedPlan: [] });
+const empty = (): LocalDiary => ({ owner: null, workouts: [], plan: [], changed: [], deletedWorkouts: [], deletedPlan: [], before: {}, signedOut: false });
 
 /** The stored diary, or null if this browser has none. */
 export function readLocal(): LocalDiary | null {
@@ -35,21 +37,27 @@ function write(d: LocalDiary) {
 }
 
 export const startLocal = () => { if (!readLocal()) write(empty()); };
+/** Call whenever there is no session: the next sign-in then compares this diary with the account's. */
+export const markSignedOut = () => {
+  const d = readLocal();
+  if (!d?.owner || d.signedOut) return;
+  try { write({ ...d, signedOut: true }); } catch { /* storage is full: only changes will be compared */ }
+};
 export const clearLocal = () => { localStorage.removeItem(LOCAL_KEY); nativeCopy.save?.(null); };
 export const hasEntries = (d: LocalDiary) => d.workouts.length + d.plan.length > 0;
 export const hasChanges = (d: LocalDiary) => d.changed.length + d.deletedWorkouts.length + d.deletedPlan.length > 0;
 
 /**
  * What signing in as this user means for the local diary:
- *   none      nothing to send
- *   merge     never in an account, or last in this one: send the changes
+ *   none      nothing to send or compare
+ *   merge     never in an account, or last in this one: compare, then send the changes
  *   conflict  it belongs to a different account: ask first
  */
 export function syncNeed(userId: string): "none" | "merge" | "conflict" {
   const d = readLocal();
   if (!d) return "none";
   if (d.owner && d.owner.id !== userId) return hasEntries(d) || hasChanges(d) ? "conflict" : "none";
-  return hasChanges(d) ? "merge" : "none";
+  return hasChanges(d) || (d.owner && d.signedOut && hasEntries(d)) ? "merge" : "none";
 }
 
 /**
@@ -63,6 +71,8 @@ export function mirrorLocal(owner: Owner, workouts: Workout[], plan: PlanItem[] 
 }
 
 const edit = (fn: (d: LocalDiary) => void) => { const d = readLocal() ?? empty(); fn(d); write(d); };
+/** Keeps the synced version of a workout about to change. */
+const remember = (d: LocalDiary, w: Workout | undefined) => { if (w && d.owner && !d.changed.includes(w.id)) d.before[w.id] ??= w; };
 const mark = (d: LocalDiary, id: string) => { if (!d.changed.includes(id)) d.changed.push(id); };
 
 // Same functions as api.ts, so the app can use either.
@@ -76,6 +86,7 @@ export async function saveWorkout(w: WorkoutInput): Promise<string> {
       ...w, id, title: w.title.trim(), notes: w.notes.trim(), createdAt: old?.createdAt ?? new Date().toISOString(),
       activities: w.activities.filter((a) => a.name.trim()).map((a) => ({ ...a, name: a.name.trim(), note: a.note.trim() })),
     };
+    remember(d, old);
     d.workouts = old ? d.workouts.map((x) => (x.id === id ? saved : x)) : [...d.workouts, saved];
     d.deletedWorkouts = d.deletedWorkouts.filter((x) => x !== id); // deleted in another tab while open in this one
     mark(d, id);
@@ -85,6 +96,7 @@ export async function saveWorkout(w: WorkoutInput): Promise<string> {
 
 export async function deleteWorkout(id: string): Promise<void> {
   edit((d) => {
+    remember(d, d.workouts.find((w) => w.id === id));
     d.workouts = d.workouts.filter((w) => w.id !== id);
     d.changed = d.changed.filter((x) => x !== id);
     d.deletedWorkouts.push(id);

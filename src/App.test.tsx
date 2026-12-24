@@ -209,13 +209,72 @@ describe("without an account", () => {
     liveAuth();
     const { user } = await setup();
     const ask = await screen.findByRole("alertdialog");
-    expect(ask).toHaveTextContent(/\(1 workout\) belongs to a@example.test, so it can't sync to b@example.test/);
+    expect(ask).toHaveTextContent(/\(1 workout\) belongs to a@example.test, not b@example.test/);
     expect(ask).toHaveFocus();
     expect(stored().owner).toEqual(A);
     expect(h.api.listWorkouts).not.toHaveBeenCalled();
     await user.click(within(ask).getByRole("button", { name: "Sign out and keep it" }));
     expect(await screen.findByRole("button", { name: "Leg day" })).toBeInTheDocument();
     expect(stored().owner).toEqual(A);
+  });
+
+  it("shows each difference on its own page and saves only after the last", async () => {
+    h.session = { user: A };
+    const signIn = liveAuth();
+    db = [
+      workout({ id: "x", title: "Leg day", activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 20 })] }),
+      workout({ id: "y", title: "Old run", date: "2026-12-10", activities: [runAct(5, 1500)] }),
+    ];
+    const { user } = await setup();
+    await screen.findByRole("button", { name: "Leg day" });
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByText(/will sync when you sign in again/);
+    db = [{ ...db[0], activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 25 })] }]; // on another device
+    signIn(A);
+
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask).toHaveTextContent("1 of 2");
+    expect(within(ask).getByRole("heading")).toHaveFocus();
+    expect(within(ask).getByRole("row", { name: "Squat 3 × 10 · 20 kg 3 × 10 · 25 kg" })).toBeInTheDocument();
+    expect(within(ask).getByRole("button", { name: "Next" })).toBeDisabled();
+    await user.click(within(ask).getByRole("radio", { name: "Use this device's version" }));
+    await user.click(within(ask).getByRole("button", { name: "Next" }));
+
+    expect(ask).toHaveTextContent("2 of 2");
+    expect(ask).toHaveTextContent("This workout was deleted from your account");
+    await user.click(within(ask).getByRole("button", { name: "Back" }));
+    expect(within(ask).getByRole("radio", { name: "Use this device's version" })).toBeChecked();
+    await user.click(within(ask).getByRole("button", { name: "Next" }));
+    await user.click(within(ask).getByRole("radio", { name: "Leave it deleted" }));
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole("button", { name: "Save choices" }));
+
+    expect(await screen.findByText("1 workout saved to your account")).toBeInTheDocument();
+    expect(db).toMatchObject([{ id: "x", activities: [{ weightKg: 20 }] }]);
+  });
+
+  it("can decide later: signing out keeps the diary as it is", async () => {
+    localStorage.setItem("wd-local", JSON.stringify({ owner: A, workouts: [workout({ id: "x", title: "Here", activities: [ex("Squat")] })], plan: [], changed: ["x"] }));
+    db = [workout({ id: "x", title: "There", activities: [ex("Squat")] })];
+    h.session = { user: A };
+    liveAuth();
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Sign out and decide later" }));
+    expect(await screen.findByRole("button", { name: "Here" })).toBeInTheDocument();
+    expect(stored().changed).toEqual(["x"]);
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+  });
+
+  it("adds another account's diary to this one after a second tap", async () => {
+    belongsTo(A, workout({ title: "Leg day", activities: [ex("Squat")] }));
+    h.session = { user: B };
+    db = [workout({ title: "B's run", activities: [runAct(5, 1500)] })];
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Add it to my account" }));
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Tap again to add it to b@example.test" }));
+    expect(await screen.findByRole("button", { name: "Leg day" })).toBeInTheDocument();
+    expect(db.map((w) => w.title).sort()).toEqual(["B's run", "Leg day"]);
   });
 
   it("removes another account's diary only when told to", async () => {

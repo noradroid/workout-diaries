@@ -100,10 +100,23 @@ Setup:
 
 | Diary on this device | What happens |
 |---|---|
-| Never in an account | Added to the account automatically, next to what is already there. Runs the account already imported and exercises already on its next-workout list are skipped |
-| Belongs to the account signing in | Only the changes made while signed out are sent. They win over edits to the same workout from another device |
-| Belongs to a different account | Asks first: sign out and keep it, overwrite the signed-in account with it, or remove it and continue |
+| Never in an account | Added to the account, next to what is already there. Possible duplicates are asked about (below). Runs the account already imported and exercises already on its next-workout list are skipped |
+| Belongs to the account signing in | Workouts that differ are asked about (below). Then the changes made while signed out are sent |
+| Belongs to a different account | Asks first: sign out and keep it, add it to the signed-in account (possible duplicates are asked about), overwrite that account with it, or remove it and continue |
 | Couldn't be saved | Stays on the device. Asks: try again, sign out and keep it, or remove it and continue |
+
+**Workouts that differ** (`src/lib/clash.ts`, `ClashPages`) get one page each, showing what is different. Nothing changes until the last page is saved:
+
+| On this device and in the account | What happens |
+|---|---|
+| Same workout (same id), same contents | Nothing to ask |
+| Same workout, edited on either side or both | Asks: this device's version, the account's, or both |
+| Same workout, deleted on one side | Asks: delete it or keep it |
+| Separate workouts with the same contents | One is kept |
+| Separate workouts with the same date and time of day (or none set on one side) and at least one exercise in common | Asks: this device's version, the account's, or both |
+| Anything else | Both are kept |
+
+This only happens at sign-in, not each time the app opens. The next-workout list is never asked about: changes made while signed out win. A workout's id is a random UUID, made when it is first saved, on the device or by the database. A workout from a signed-out diary gets a new id in the account, derived from the user's id and its old one, so a retry never adds it twice.
 
 The local diary is cleared only after everything is saved or the user chooses to remove it. Overwriting deletes the account's old entries only after every local one is saved. The diary stays readable in the browser after signing out, which matters on shared computers.
 

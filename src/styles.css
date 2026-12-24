@@ -45,6 +45,17 @@ main { padding: 12px 16px; }
 .sync:focus { outline: none; }
 .sync h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
 .sync p { margin: 0 0 6px; color: var(--text-2); }
+.sync h1:focus { outline: none; }
+.sync .pager { display: flex; gap: 10px; }
+.diff { width: 100%; border-collapse: collapse; table-layout: fixed; background: var(--surface); border-radius: var(--radius); font-size: 14px; }
+.diff th, .diff td { padding: 10px; text-align: left; vertical-align: top; font-weight: 400; white-space: pre-wrap; }
+.diff th { color: var(--text-2); }
+.diff tr + tr > *, .diff thead + tbody > tr:first-child > * { border-top: 1px solid var(--line); }
+.picks { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.picks legend { padding: 0 0 8px; font-weight: 600; }
+.picks label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.picks label:has(:checked) { border-color: var(--accent); }
+.picks input { accent-color: var(--accent); width: 18px; height: 18px; flex: none; margin: 0; }
 .sync .banner { margin: 0; max-height: 30vh; overflow-y: auto; }
 
 /* header */

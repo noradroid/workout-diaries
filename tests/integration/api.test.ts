@@ -19,7 +19,7 @@ globalThis.localStorage = {
   getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { stored.set(k, v); }, removeItem: (k: string) => { stored.delete(k); },
 } as unknown as Storage;
 const local = await import("../../src/lib/localStore");
-const { syncLocal } = await import("../../src/lib/sync");
+const { syncLocal, NeedsAnswers } = await import("../../src/lib/sync");
 
 const password = "integration-test-pw-1";
 const users: { id: string; email: string }[] = [];
@@ -157,15 +157,22 @@ describe("a diary kept on the device", () => {
     local.mirrorLocal(carol, [w], plan);
     await local.saveWorkout({ ...w, title: "edited" });
     await local.updatePlanItem(plan[0].id, act("resistance", "Lunge", { sets: 4 }));
-    await syncLocal(carol.id);
+    const asked = await syncLocal(carol.id).catch((e: unknown) => e) as InstanceType<typeof NeedsAnswers>;
+    expect(asked.clashes.map((c) => c.kind)).toEqual(["changed-here"]);
+    expect((await api.listWorkouts()).map((x) => x.title)).toEqual(["guest"]);
+    await syncLocal(carol.id, { answers: new Map([[asked.clashes[0].key, "device"]]) });
     expect((await api.listWorkouts()).map((x) => [x.id, x.title])).toEqual([[w.id, "edited"]]);
     expect((await api.listPlan()).map((p) => [p.id, p.activity.sets])).toEqual([[plan[0].id, 4]]);
+
+    local.mirrorLocal(carol, await api.listWorkouts(), await api.listPlan());
+    local.markSignedOut();
+    expect(await syncLocal(carol.id)).toBe(0); // an untouched copy matches what the database returns: no questions
 
     local.mirrorLocal(carol, await api.listWorkouts(), await api.listPlan());
     await signIn(dave.email);
     await api.saveWorkout(base({ title: "dave's", activities: [act("resistance", "Row")] }));
     await expect(syncLocal(dave.id)).rejects.toThrow();
-    await syncLocal(dave.id, { overwrite: true });
+    await syncLocal(dave.id, { mode: "overwrite" });
     expect((await api.listWorkouts()).map((x) => x.title)).toEqual(["edited"]);
     expect(await api.listPlan()).toHaveLength(1);
     await signIn(carol.email);

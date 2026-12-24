@@ -29,7 +29,8 @@ vi.mock("./api", () => ({
 }));
 
 import * as local from "./localStore";
-import { syncLocal } from "./sync";
+import type { Choice } from "./clash";
+import { NeedsAnswers, syncLocal, type SyncMode } from "./sync";
 
 const A = { id: "a", email: "a@example.test" };
 const titles = (user: string) => rows().filter((r) => r.user === user && !r.deleted).map((r) => r.title).sort();
@@ -39,6 +40,12 @@ const input = (title: string, p: Partial<WorkoutInput> = {}): WorkoutInput => {
   return { ...w, ...p };
 };
 const seed = (user: string, id: string, p: Partial<Workout> = {}) => { rows().push({ ...workout({ id, title: id, ...p }), user }); };
+/** Syncs, giving every question the same answer. Fails if nothing is asked. */
+const decide = async (user: string, choice: Choice, mode?: SyncMode) => {
+  const e = await syncLocal(user, { mode }).then(() => null, (x) => x);
+  expect(e).toBeInstanceOf(NeedsAnswers);
+  return syncLocal(user, { mode, answers: new Map((e as NeedsAnswers).clashes.map((c) => [c.key, choice])) });
+};
 const as = (user: string) => { h.user = user; };
 
 beforeEach(() => {
@@ -88,6 +95,7 @@ describe("local store", () => {
     ["a guest diary", () => local.saveWorkout(input("x")), "merge"],
     ["this account's copy, unchanged", () => local.mirrorLocal(A, [workout()], []), "none"],
     ["this account's copy, edited", async () => { local.mirrorLocal(A, [workout({ id: "w" })], []); await local.deleteWorkout("w"); }, "merge"],
+    ["this account's copy, used signed out", () => { local.mirrorLocal(A, [workout()], []); local.markSignedOut(); }, "merge"],
     ["another account's copy", () => local.mirrorLocal({ id: "b", email: "" }, [workout()], []), "conflict"],
     ["another account's empty copy", () => local.mirrorLocal({ id: "b", email: "" }, [], []), "none"],
   ])("sync need for %s", async (_n, make, want) => {
@@ -108,14 +116,13 @@ describe("merge", () => {
     expect(local.readLocal()).toBeNull();
   });
 
-  it("sends only what changed while signed out", async () => {
+  it("sends the changes made while signed out", async () => {
     for (const id of ["keep", "edit", "gone"]) seed("a", id);
     local.mirrorLocal(A, rows().map(({ user: _u, ...w }) => w), []);
-    rows().find((r) => r.id === "keep")!.title = "edited on another device";
     await local.saveWorkout({ ...input("edited here"), id: "edit" });
     await local.deleteWorkout("gone");
-    await syncLocal("a");
-    expect(titles("a")).toEqual(["edited here", "edited on another device"]);
+    await decide("a", "device");
+    expect(titles("a")).toEqual(["edited here", "keep"]);
     expect(rows()).toHaveLength(3); // the edit updated the row in place
   });
 
@@ -124,7 +131,7 @@ describe("merge", () => {
     local.mirrorLocal(A, [workout({ id: "w" })], []);
     rows()[0].deleted = true;
     await local.saveWorkout({ ...input("edited"), id: "w" });
-    await syncLocal("a");
+    await decide("a", "device");
     expect(titles("a")).toEqual(["edited"]);
   });
 
@@ -165,7 +172,7 @@ describe("changes while signed out, across tabs", () => {
     local.mirrorLocal(A, [workout({ id: "w" })], []);
     await local.deleteWorkout("w");
     await local.saveWorkout({ ...input("saved after"), id: "w" });
-    await syncLocal("a");
+    await decide("a", "device");
     expect(titles("a")).toEqual(["saved after"]);
   });
 
@@ -178,7 +185,7 @@ describe("changes while signed out, across tabs", () => {
     await local.saveWorkout(input("run again", { sourceRef: "gpx:1" }));
     await local.removeFromPlan(["p"]);
     await local.addToPlan([ex("Squat", { sets: 5 })]);
-    await syncLocal("a");
+    await decide("a", "device");
     expect(titles("a")).toEqual(["run again"]);
     expect(planRows().map((p) => p.activity)).toMatchObject([{ name: "Squat", sets: 5 }]);
   });
@@ -217,6 +224,83 @@ describe("changes while signed out, across tabs", () => {
   });
 });
 
+describe("workouts that differ", () => {
+  const squat = (title: string, p: Partial<Workout> = {}) => ({ title, activities: [ex("Squat")], ...p });
+  const editHere = async () => {
+    seed("a", "w", squat("old"));
+    local.mirrorLocal(A, [workout({ id: "w", ...squat("old") })], []);
+    await local.saveWorkout({ ...input("here"), id: "w" });
+  };
+
+  it("changes nothing until every one is answered", async () => {
+    await editHere();
+    await local.saveWorkout(input("new", { date: "2026-12-01" }));
+    await local.addToPlan([ex("Lunge")]);
+    await expect(syncLocal("a")).rejects.toBeInstanceOf(NeedsAnswers);
+    expect(titles("a")).toEqual(["old"]);
+    expect(names("a")).toEqual([]);
+    expect(await local.listWorkouts()).toHaveLength(2);
+  });
+
+  it.each([["device", ["here"]], ["account", ["old"]], ["both", ["here", "old"]]] as const)("an edit here, answered %s", async (choice, want) => {
+    await editHere();
+    await decide("a", choice);
+    expect(titles("a")).toEqual(want);
+    expect(rows().find((r) => r.id === "w")!.title).toBe(choice === "device" ? "here" : "old");
+    expect(local.readLocal()).toBeNull();
+  });
+
+  it.each([["device", ["old"]], ["account", ["there"]], ["both", ["old", "there"]]] as const)("an edit in the account, answered %s", async (choice, want) => {
+    seed("a", "w", squat("there"));
+    local.mirrorLocal(A, [workout({ id: "w", ...squat("old") })], []);
+    local.markSignedOut();
+    await decide("a", choice);
+    expect(titles("a")).toEqual(want);
+  });
+
+  it.each([["device", []], ["account", ["old"]]] as const)("a deletion here, answered %s", async (choice, want) => {
+    await editHere();
+    await local.deleteWorkout("w");
+    await decide("a", choice);
+    expect(titles("a")).toEqual(want);
+  });
+
+  it.each([["device", ["here"]], ["account", []]] as const)("a deletion in the account, answered %s", async (choice, want) => {
+    await editHere();
+    rows()[0].deleted = true;
+    await decide("a", choice);
+    expect(titles("a")).toEqual(want);
+  });
+
+  it.each([["device", ["here"]], ["account", ["there"]], ["both", ["here", "there"]]] as const)("one logged twice, answered %s", async (choice, want) => {
+    seed("a", "w", squat("there"));
+    await local.saveWorkout(input("here"));
+    await decide("a", choice);
+    expect(titles("a")).toEqual(want);
+    if (choice === "device") expect(rows().map((r) => r.id)).toEqual(["w"]); // its share link keeps working
+  });
+
+  it("asks again when the account's version changed after the answer", async () => {
+    await editHere();
+    const e = await syncLocal("a").catch((x) => x as NeedsAnswers) as NeedsAnswers;
+    rows()[0].title = "changed meanwhile";
+    await expect(syncLocal("a", { answers: new Map([[e.clashes[0].key, "device"]]) })).rejects.toBeInstanceOf(NeedsAnswers);
+    expect(titles("a")).toEqual(["changed meanwhile"]);
+  });
+
+  it("does not ask again or duplicate when retrying after a failure", async () => {
+    await editHere();
+    await local.saveWorkout(input("last", { date: "2026-12-01" }));
+    const e = await syncLocal("a").catch((x) => x as NeedsAnswers) as NeedsAnswers;
+    const answers = new Map([[e.clashes[0].key, "both" as Choice]]);
+    h.fail = (w) => w.title === "last" && new Error("Failed to fetch");
+    await expect(syncLocal("a", { answers })).rejects.toThrow("Failed to fetch");
+    h.fail = null;
+    await syncLocal("a", { answers });
+    expect(titles("a")).toEqual(["here", "last", "old"]);
+  });
+});
+
 describe("a different account", () => {
   beforeEach(() => {
     seed("a", "a1", { sourceRef: "gpx:1" }); seed("a", "a2");
@@ -232,8 +316,18 @@ describe("a different account", () => {
     expect(await local.listWorkouts()).toHaveLength(2);
   });
 
+  it("add keeps what both have, and asks about possible duplicates", async () => {
+    seed("b", "b-squat", { activities: [ex("Squat")] });
+    await local.saveWorkout(input("a-squat"));
+    await decide("b", "both", "add");
+    expect(titles("b")).toEqual(["a-squat", "a2", "b-run", "b-squat", "b1"]); // a1 is the same import as b-run
+    expect(names("b")).toEqual(["Lunge", "Plank"]);
+    expect(titles("a")).toEqual(["a1", "a2"]);
+    expect(local.readLocal()).toBeNull();
+  });
+
   it("overwrite replaces its diary and leaves the first account alone", async () => {
-    await syncLocal("b", { overwrite: true });
+    await syncLocal("b", { mode: "overwrite" });
     expect(titles("b")).toEqual(["a1", "a2"]);
     expect(names("b")).toEqual(["Lunge"]);
     expect(titles("a")).toEqual(["a1", "a2"]);
@@ -242,7 +336,7 @@ describe("a different account", () => {
 
   it("overwrite deletes nothing if a workout can't be saved", async () => {
     h.fail = (w) => w.title === "a2" && Object.assign(new Error("no"), { code: "23514" });
-    await expect(syncLocal("b", { overwrite: true })).rejects.toThrow(/couldn't be saved/);
+    await expect(syncLocal("b", { mode: "overwrite" })).rejects.toThrow(/couldn't be saved/);
     expect(titles("b")).toContain("b1");
     expect(names("b")).toEqual(["Plank"]);
     expect(await local.listWorkouts()).toHaveLength(2);
