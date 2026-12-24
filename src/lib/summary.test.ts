@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeSec, cardStats, liftSummary, fmtExact, changeFrom, headline, highlights, lastTime, loggedCategories, totals, weekStreak, weekSummary } from "./summary";
+import { activeSec, cardStats, liftSummary, fmtExact, changesFrom, headline, highlights, lastTime, loggedCategories, totals, weekStreak, weekSummary } from "./summary";
 import { act, ex, runAct, workout } from "../test/fixtures";
 
 describe("headline", () => {
@@ -71,7 +71,7 @@ describe("weekStreak", () => {
   });
 });
 
-describe("lastTime and changeFrom", () => {
+describe("lastTime and changesFrom", () => {
   const old = workout({ id: "a", date: "2026-12-10", activities: [ex("Bicep curls", { sets: 3, reps: 12, weightKg: 3 })] });
   const mid = workout({ id: "b", date: "2026-12-13", activities: [ex("bicep curl", { sets: 3, reps: 14, weightKg: 3 })] });
   const cur = workout({ id: "c", date: "2026-12-16", activities: [ex("Bicep curl", { sets: 3, reps: 12, weightKg: 4 }), runAct(5, 1500)] });
@@ -84,12 +84,23 @@ describe("lastTime and changeFrom", () => {
     expect(lastTime(ws, cur, cur.activities[1])).toBeNull();
   });
   it.each([
-    [ex("a", { weightKg: 3, reps: 14 }), ex("a", { weightKg: 4, reps: 12 }), "▲ 1 kg", true],
-    [ex("a", { reps: 10 }), ex("a", { reps: 11 }), "▲ 1 rep", true],
-    [ex("a", { reps: 12 }), ex("a", { reps: 10 }), "▼ 2 reps", false],
-    [ex("a", { durationSec: 30 }), ex("a", { durationSec: 45 }), "▲ 15s", true],
-    [ex("a", { reps: 10 }), ex("a", { reps: 10 }), "same", null],
-  ])("change %#", (p, c, text, up) => expect(changeFrom(p, c)).toEqual({ text, up }));
+    [ex("a", { weightKg: 3, reps: 14 }), ex("a", { weightKg: 4, reps: 12 }), ["▲ 1 kg", "▼ 2 reps"]],
+    [ex("a", { reps: 10 }), ex("a", { reps: 11 }), ["▲ 1 rep"]],
+    [ex("a", { reps: 12 }), ex("a", { reps: 10 }), ["▼ 2 reps"]],
+    [ex("a", { durationSec: 30 }), ex("a", { durationSec: 45 }), ["▲ 15s"]],
+    [ex("a", { reps: 10 }), ex("a", { reps: 10 }), []],
+    // more sets of the same reps, and more reps per set but fewer in total
+    [ex("a", { sets: 3, reps: 10 }), ex("a", { sets: 4, reps: 10 }), ["▲ 10 reps"]],
+    [ex("a", { sets: 4, reps: 10 }), ex("a", { sets: 3, reps: 12 }), ["▼ 4 reps"]],
+    [ex("a", { sets: 4, reps: 10 }), ex("a", { sets: 2, reps: 20 }), []],
+    // heavier, though the volume fell from 180 to 160 kg
+    [ex("a", { sets: 3, reps: 10, weightKg: 6 }), ex("a", { sets: 2, reps: 10, weightKg: 8 }), ["▲ 2 kg", "▼ 10 reps"]],
+    [ex("a", { sets: 2, durationSec: 30 }), ex("a", { sets: 3, durationSec: 30 }), ["▲ 30s"]],
+  ])("change %#", (p, c, texts) => {
+    const ch = changesFrom(p, c);
+    expect(ch.map((x) => x.text)).toEqual(texts);
+    for (const x of ch) expect(x.up).toBe(x.text.startsWith("▲"));
+  });
 });
 
 describe("highlights", () => {

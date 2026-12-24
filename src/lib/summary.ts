@@ -147,18 +147,21 @@ export function lastTime(ws: Workout[], w: Workout, a: Activity): { date: string
   return best && { date: best.date, a: best.a };
 }
 
-/** Change from last time, judged on weight, then reps, then hold time. */
-export function changeFrom(prev: Activity, cur: Activity): { text: string; up: boolean | null } {
+export interface Change { text: string; up: boolean }
+/** Changes from the previous time: weight, then total reps (sets × reps) and total hold time. Each counts on its own,
+ *  so more weight shows even when fewer reps made the volume smaller. Empty when nothing changed. */
+export function changesFrom(prev: Activity, cur: Activity): Change[] {
+  const total = (a: Activity, v: number | null) => (v == null ? null : (a.sets ?? 1) * v);
   const cmp: [number | null, number | null, string][] = [
-    [prev.weightKg, cur.weightKg, " kg"], [prev.reps, cur.reps, " rep"], [prev.durationSec, cur.durationSec, "s"],
+    [prev.weightKg, cur.weightKg, " kg"],
+    [total(prev, prev.reps), total(cur, cur.reps), " rep"],
+    [total(prev, prev.durationSec), total(cur, cur.durationSec), "s"],
   ];
-  for (const [p, c, u] of cmp) {
-    if (p == null || c == null || p === c) continue;
-    const d = c - p, n = fmtNum(Math.abs(d));
-    const unit = u === " rep" ? (Math.abs(d) === 1 ? " rep" : " reps") : u;
-    return { text: `${d > 0 ? "▲" : "▼"} ${n}${unit}`, up: d > 0 };
-  }
-  return { text: "same", up: null };
+  return cmp.flatMap(([p, c, u]) => {
+    if (p == null || c == null || p === c) return [];
+    const d = Math.abs(c - p);
+    return [{ text: `${c > p ? "▲" : "▼"} ${fmtNum(d)}${u === " rep" && d !== 1 ? " reps" : u}`, up: c > p }];
+  });
 }
 
 export type Highlight = { kind: "best" | "faster" | "steady"; title: string; detail: string };

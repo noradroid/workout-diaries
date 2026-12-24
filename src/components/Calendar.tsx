@@ -14,7 +14,7 @@ interface Props {
 }
 
 const SHORT: Record<Category, string> = { running: "Run", resistance: "Lift", pilates: "Pil" };
-const PLURAL: Record<Category, [string, string]> = { running: ["run", "runs"], resistance: ["weights", "weights"], pilates: ["pilates", "pilates"] };
+const PLURAL: Record<Category, [string, string]> = { running: ["run", "runs"], resistance: ["lift", "lifts"], pilates: ["pilates", "pilates"] };
 
 /** "40 min · 5.2 km · 12 sets · 8/10" */
 function dayLine(w: Workout) {
@@ -38,7 +38,7 @@ function Tag({ w }: { w: Workout }) {
 }
 
 type View = "all" | "running" | "resistance";
-const VIEWS: [View, string][] = [["all", "All"], ["running", "Runs"], ["resistance", "Weights"]];
+const VIEWS: [View, string][] = [["all", "All"], ["running", "Runs"], ["resistance", "Lifts"]];
 
 /** Month figures for the chosen view. Runs: average distance, and pace as total run time over total km. */
 function monthStats(ws: Workout[], view: View) {
@@ -118,7 +118,7 @@ export function Calendar({ workouts: all, onOpen, onLogDay, selected, onSelect }
             <div className="bigstats">
               {stats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}
             </div>
-          ) : <div className="muted">No {view === "running" ? "runs" : "weights"} this month.</div>}
+          ) : <div className="muted">No {view === "running" ? "runs" : "lifts"} this month.</div>}
           {present.length > 1 && view === "all" && (
             <>
               <div className="split" aria-hidden>{present.map((c) => <span key={c} className={c} style={{ flex: t.cats[c] }} />)}</div>

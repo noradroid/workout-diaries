@@ -114,7 +114,7 @@ function FullLoad({ load, alsoWorked, activities, workouts, onAdd, addLabel }: {
             <div className="chips">
               {sugg.map((x) => onAdd ? (
                 <button key={x.name} className="chip sm" onClick={() => onAdd(suggestionToActivity(x))}
-                  title={x.known ? `Last time: ${summary(x.known.last)}` : "New exercise"}>
+                  title={x.known ? `Previous time: ${summary(x.known.last)}` : "New exercise"}>
                   + {x.name}{!x.known && <span className="new-tag">new</span>}
                 </button>
               ) : <span key={x.name} className="area">{x.name}</span>)}

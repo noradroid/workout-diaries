@@ -108,7 +108,7 @@ function RecentMuscleLoad({ workouts, onStart }: { workouts: Workout[]; onStart:
           {[7, 30].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
         </div>
       </div>
-      {recent.length ? <MuscleLoadView activities={recent.flatMap((w) => w.activities)} workouts={workouts} onAdd={(a) => onStart([a])} addLabel="Adds it to your next workout." /> : <div className="empty small">No resistance work in this period.</div>}
+      {recent.length ? <MuscleLoadView activities={recent.flatMap((w) => w.activities)} workouts={workouts} onAdd={(a) => onStart([a])} addLabel="Adds it to your next workout." /> : <div className="empty small">No lifts in this period.</div>}
     </div>
   );
 }

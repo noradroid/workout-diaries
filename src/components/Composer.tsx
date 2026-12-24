@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, Category, TimeOfDay, Workout, WorkoutInput } from "../lib/types";
 import { DIFFICULTY_MAX, difficultyLabel, PILATES_AREAS, TIMES_OF_DAY, newActivity } from "../lib/types";
-import { addDays, cap, fmtPace, nameKey, relDay, sortWorkouts, summary, todayStr } from "../lib/format";
+import { addDays, cap, fmtNum, fmtPace, nameKey, relDay, summary, todayStr } from "../lib/format";
 import { formatWorkoutText, parseWorkoutText } from "../lib/parse";
 import { STARTER_EXERCISES } from "../lib/stale";
-import { exerciseIndex, type ExerciseSummary } from "../lib/trends";
+import { METRICS, exerciseIndex, type ExerciseSummary } from "../lib/trends";
 import { Stepper } from "./Stepper";
 import { MuscleLoadView, MusclePicker } from "./Muscles";
 import { defaultMuscles, type MuscleSet } from "../lib/muscles";
@@ -80,7 +80,6 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
   }, [onClose]);
 
   const exercises = useMemo(() => exerciseIndex(workouts.filter((w) => w.id !== initial.id)), [workouts, initial.id]);
-  const recent = useMemo(() => sortWorkouts(workouts).slice(0, 3), [workouts]);
   const set = <K extends keyof WorkoutInput>(k: K, v: WorkoutInput[K]) => setD((p) => ({ ...p, [k]: v }));
   const upd = (k: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.k === k ? { ...r, ...patch } : r)));
   const remove = (k: string) => setRows((rs) => rs.filter((r) => r.k !== k));
@@ -160,21 +159,6 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
             </div>
           </div>
 
-          {/* Start from a past workout */}
-          {!d.id && !rows.some((r) => r.typed) && recent.length > 0 && (
-            <div className="block">
-              <div className="lbl">Start from</div>
-              <div className="start-list">
-                {recent.map((w) => (
-                  <button key={w.id} className="start-item" onClick={() => add(...w.activities)}>
-                    <span className="start-day">{relDay(w.date)}{w.timeOfDay && ` · ${cap(w.timeOfDay)}`}</span>
-                    <span className="start-names">{w.activities.slice(0, 3).map((a) => a.name).join(", ")}{w.activities.length > 3 ? ` +${w.activities.length - 3}` : ""}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* Activities */}
           <div className="block">
             <div className="lbl-row">
@@ -199,10 +183,10 @@ export function Composer({ initial, workouts, onSave, onDelete, onClose }: Props
               {rows.map((r) => (
                 <ActivityEditor key={r.k} row={r} exercises={exercises} starters={starters}
                   taken={new Set(rows.filter((x) => x.k !== r.k && x.category === "resistance").map((x) => nameKey(x.name)))}
-                  onType={(c) => setType(r, c)} onChange={(p) => upd(r.k, p)} onRemove={() => remove(r.k)} />
+                  onType={(c) => setType(r, c)} onChange={(p) => upd(r.k, p)} onRemove={r.typed || rows.length > 1 ? () => remove(r.k) : undefined} />
               ))}
+              {rows.every((r) => r.typed) && <button className="add-act" onClick={addBox}>+ Add activity</button>}
               <div ref={listEnd} />
-              <button className="add-act" onClick={addBox}>+ Add activity</button>
             </div>
           </div>
 
@@ -268,13 +252,17 @@ const TYPES: { c: Category; label: string }[] = [
 
 function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onRemove }: {
   row: Row; exercises: ExerciseSummary[]; starters: string[]; taken: Set<string>;
-  onType: (c: Category) => void; onChange: (p: Partial<Row>) => void; onRemove: () => void;
+  onType: (c: Category) => void; onChange: (p: Partial<Row>) => void; onRemove?: () => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(Boolean(row.note));
   const [naming, setNaming] = useState(false);
+  const [picking, setPicking] = useState(false); // changing the type of a box that has one
+  const typeLabel = TYPES.find((t) => t.c === row.category)!.label;
   const lift = row.typed && row.category === "resistance";
   const timeMode = lift && row.reps == null && row.durationSec != null;
   const prev = lift ? exercises.find((e) => e.key === nameKey(row.name)) : undefined;
+  // Its own row only when it beats the previous time, which is shown anyway.
+  const record = prev?.best && prev.best.volume > (METRICS.volume.get(prev.last) ?? 0) ? prev.best : null;
   const qk = nameKey(row.name);
   const limit = qk ? 8 : 12;
   const matches = lift && naming
@@ -290,17 +278,22 @@ function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onR
   return (
     <div className={`act ${row.typed ? row.category : "untyped"}`}>
       <div className="act-head">
-        <div className="type-seg" role="group" aria-label="Activity type">
-          {TYPES.map(({ c, label }) => (
-            <button key={c} className={c} aria-pressed={row.typed && row.category === c} onClick={() => onType(c)}>
-              <span className={`dot ${c}`} aria-hidden />{label}
-            </button>
-          ))}
-        </div>
-        <button className="x" aria-label={`Remove ${row.name || "activity"}`} onClick={onRemove}>×</button>
+        {row.typed && !picking ? (
+          <button className="act-type" aria-label={`${typeLabel}, change type`} onClick={() => setPicking(true)}>
+            <span className={`dot ${row.category}`} aria-hidden />{typeLabel}
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
+          </button>
+        ) : (
+          <div className="type-pick" role="group" aria-label="Activity type">
+            {TYPES.map(({ c, label }) => (
+              <button key={c} aria-pressed={row.typed && row.category === c} onClick={() => { onType(c); setPicking(false); }}>
+                <span className={`dot ${c}`} aria-hidden />{label}
+              </button>
+            ))}
+          </div>
+        )}
+        {onRemove && <button className="x" aria-label={`Remove ${row.name || "activity"}`} onClick={onRemove}>×</button>}
       </div>
-
-      {!row.typed && <div className="hint pick-hint">Pick what you did.</div>}
 
       {lift && (
         <>
@@ -328,7 +321,12 @@ function ActivityEditor({ row, exercises, starters, taken, onType, onChange, onR
               ))}
             </div>
           )}
-          {prev && <div className="hint">Last time {relDay(prev.lastDate)}: {summary(prev.last) || "no numbers"}</div>}
+          {prev && (
+            <div className="hint">
+              <div>Previous time: {summary(prev.last) || "no numbers"} · {relDay(prev.lastDate)}</div>
+              {record && <div>Highest volume: {summary(record.a)} ({fmtNum(record.volume)} kg) · {relDay(record.date)}</div>}
+            </div>
+          )}
           <div className="steppers">
             <Stepper label="sets" value={row.sets} onChange={(v) => onChange({ sets: v })} min={1} />
             {timeMode

@@ -1,7 +1,7 @@
 import type { Activity, PlanItem, Workout } from "../lib/types";
 import { categoriesOf } from "../lib/types";
 import { fmtDay, fmtNum, relDay } from "../lib/format";
-import { activeSec, changeFrom, fmtExact, headline, kmOf, lastTime, setsOf, volumeOf, type Stat } from "../lib/summary";
+import { activeSec, changesFrom, fmtExact, headline, kmOf, lastTime, setsOf, volumeOf, type Stat } from "../lib/summary";
 import { activityCols, kicker, StatRow } from "./WorkoutCard";
 import { muscleLoad } from "../lib/muscles";
 import { MuscleLoadView } from "./Muscles";
@@ -9,7 +9,7 @@ import { QueueButton } from "./QueueButton";
 
 interface Props {
   w: Workout;
-  // The diary around it, for "last time" and suggestions. A shared workout has none of these.
+  // The diary around it, for "previous time" and suggestions. A shared workout has none of these.
   workouts?: Workout[];
   plan?: PlanItem[];
   onStart?: (activities: Activity[]) => void; // adds to the next-workout list
@@ -52,7 +52,7 @@ export function WorkoutView({ w, workouts, plan = [], onStart }: Props) {
             {w.activities.map((a, i) => {
               const [m, r] = activityCols(a);
               const prev = lastTime(workouts ?? [], w, a);
-              const ch = prev && changeFrom(prev.a, a);
+              const changes = prev ? changesFrom(prev.a, a) : [];
               const [pm, pr] = prev ? activityCols(prev.a) : ["", ""];
               return (
                 <li key={i}>
@@ -62,8 +62,10 @@ export function WorkoutView({ w, workouts, plan = [], onStart }: Props) {
                   </div>
                   {prev && (
                     <div className="dx-last">
-                      <span>Last time, {fmtDay(prev.date)}: {[pm, pr].filter(Boolean).join(" · ") || "no numbers"}</span>
-                      <span className={ch!.up ? "up" : ch!.up === false ? "down" : ""}>{ch!.text}</span>
+                      <span>Previous time: {[pm, pr].filter(Boolean).join(" · ") || "no numbers"} · {fmtDay(prev.date)}</span>
+                      <span className="dx-ch">
+                        {changes.length ? changes.map((c) => <span key={c.text} className={c.up ? "up" : "down"}>{c.text}</span>) : "same"}
+                      </span>
                     </div>
                   )}
                   {a.note && <div className="dx-last"><span>{a.note}</span></div>}

@@ -41,6 +41,7 @@ export interface ExerciseSummary {
   key: string; name: string; count: number;
   hasReps: boolean; hasWeight: boolean; hasDur: boolean;
   last: Activity; lastDate: string;
+  best: { a: Activity; date: string; volume: number } | null; // most volume in one go; null without reps and weight
 }
 /** Resistance exercises, most logged first, with the latest entry of each. */
 export function exerciseIndex(workouts: Workout[]): ExerciseSummary[] {
@@ -49,8 +50,10 @@ export function exerciseIndex(workouts: Workout[]): ExerciseSummary[] {
     if (a.category !== "resistance") continue;
     const k = nameKey(a.name);
     if (!k) continue;
-    const s = idx.get(k) ?? { key: k, name: a.name, count: 0, hasReps: false, hasWeight: false, hasDur: false, last: a, lastDate: date };
+    const s = idx.get(k) ?? { key: k, name: a.name, count: 0, hasReps: false, hasWeight: false, hasDur: false, last: a, lastDate: date, best: null };
     s.name = a.name; s.count++; s.last = a; s.lastDate = date;
+    const volume = METRICS.volume.get(a);
+    if (volume && volume > (s.best?.volume ?? 0)) s.best = { a, date, volume };
     s.hasReps ||= a.reps != null; s.hasWeight ||= a.weightKg != null; s.hasDur ||= a.durationSec != null;
     idx.set(k, s);
   }

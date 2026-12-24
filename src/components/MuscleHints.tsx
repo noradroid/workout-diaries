@@ -24,7 +24,7 @@ export function MuscleHints({ workouts, onStart }: { workouts: Workout[]; onStar
           <div className="chips">
             {r.sugg.map((s) => (
               <button key={s.name} className="chip sm" onClick={() => onStart([toActivity(s)])}
-                title={s.known ? `Last time: ${summary(s.known.last)}. Adds it to your next workout.` : "New exercise. Adds it to your next workout."}>
+                title={s.known ? `Previous time: ${summary(s.known.last)}. Adds it to your next workout.` : "New exercise. Adds it to your next workout."}>
                 + {s.name}{!s.known && <span className="new-tag">new</span>}
               </button>
             ))}
