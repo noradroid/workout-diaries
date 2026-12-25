@@ -137,7 +137,7 @@ Finishing opens the composer, then saves an ordinary workout with only what was 
 
 **Share** on a workout offers an image and a link.
 
-**Image**: a PNG with the title, date, main figures, muscles worked and up to 12 activity lines. Notes are left out. It is drawn on the device (`src/components/shareImage.ts`), so it needs no account. **Share image** shows only where the browser can share files; **Save image** downloads it.
+**Image**: a PNG with the title, date, main figures, muscles worked and up to 12 activity lines. Notes are left out. It is drawn on the device (`src/components/shareImage.ts`), so it needs no account. **Share image** shows only where the browser can share files; **Save image** downloads it. The Android app does both its own way ([Android app](#android-app)).
 
 **Link**: `/s/<id>`, which anyone can open without an account. The owner needs one: a diary kept only on the device can't be linked to.
 
@@ -232,6 +232,7 @@ Needs JDK 21 or newer and the Android SDK (`ANDROID_HOME`). Run `npm run build:a
 
 - **Sign-in** always uses the Supabase redirect (PKCE) in a browser tab, because Google blocks sign-in inside WebViews. `VITE_GOOGLE_CLIENT_ID` is ignored.
 - **Back** closes the composer, then goes back through the views, then leaves the app.
+- **Images** of workouts are saved to the phone's photos (album "workout diaries") and shared through Android's share sheet by `WorkoutImagePlugin.java`, because a WebView can do neither. Only Android 9 and older ask for permission to save.
 - **The diary** is also written to Android's own storage on every change. The WebView saves `localStorage` a few seconds late, so closing the app right after logging a workout would lose it.
 
 App data is left out of Android backups because it holds the session. Without an account, uninstalling the app deletes the diary.

@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   on: {} as Record<string, unknown>,
   prefs: new Map<string, string>(),
   getLaunchUrl: vi.fn(), minimizeApp: vi.fn(), open: vi.fn(), setStyle: vi.fn(),
+  image: { save: vi.fn(), share: vi.fn() },
 }));
 vi.mock("./backend", () => ({ BACKEND: "supabase", NATIVE: true }));
 vi.mock("./supabase", () => ({ supabase: { auth: h.auth } }));
@@ -16,7 +17,7 @@ vi.mock("@capacitor/preferences", () => ({
     set: async ({ key, value }: { key: string; value: string }) => { h.prefs.set(key, value); },
   },
 }));
-vi.mock("@capacitor/core", () => ({ SystemBars: { setStyle: h.setStyle }, SystemBarsStyle: { Default: "DEFAULT" } }));
+vi.mock("@capacitor/core", () => ({ SystemBars: { setStyle: h.setStyle }, SystemBarsStyle: { Default: "DEFAULT" }, registerPlugin: () => h.image }));
 vi.mock("@capacitor/app", () => ({
   App: {
     addListener: async (name: string, fn: Handler) => { h.on[name] = fn; return { remove: async () => { if (h.on[name] === fn) delete h.on[name]; } }; },
@@ -26,7 +27,7 @@ vi.mock("@capacitor/app", () => ({
 
 import { completeGoogleSignIn, signInWithGoogle } from "./auth";
 import { clearLocal, listWorkouts, LOCAL_KEY, readLocal, saveWorkout, startLocal } from "./localStore";
-import { initNative, NATIVE_REDIRECT } from "./native";
+import { initNative, NATIVE_REDIRECT, saveImage, shareImage } from "./native";
 import { loadSession, newSession, storeSession } from "./session";
 import { workout } from "../test/fixtures";
 
@@ -87,6 +88,13 @@ describe("sign-in in the Android app", () => {
     h.getLaunchUrl.mockResolvedValue({ url: `${NATIVE_REDIRECT}?code=evil` });
     expect(await completeGoogleSignIn()).toBeNull();
     expect(h.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("a workout's picture", () => {
+  it.each([["save", saveImage], ["share", shareImage]] as const)("goes to the app as base64 to %s", async (method, send) => {
+    await send(new File([new Uint8Array([137, 80, 78, 71])], "workout-2026-12-25.png", { type: "image/png" }));
+    expect(h.image[method]).toHaveBeenCalledWith({ name: "workout-2026-12-25.png", data: "iVBORw==" });
   });
 });
 

@@ -1,6 +1,6 @@
 // What the Android app (android/, built with `npm run build:android`) does differently from the website.
 // Only imported when NATIVE is true, so the web build contains none of it.
-import { SystemBars, SystemBarsStyle, type PluginListenerHandle } from "@capacitor/core";
+import { SystemBars, SystemBarsStyle, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Preferences } from "@capacitor/preferences";
@@ -67,6 +67,20 @@ async function keepDiary() {
     else if (value === "") localStorage.removeItem(key);
   }
 }
+
+interface Picture { name: string; data: string } // data: base64
+/** android/app/src/main/java/com/noradroid/workoutdiaries/WorkoutImagePlugin.java */
+const WorkoutImage = registerPlugin<{ save(p: Picture): Promise<void>; share(p: Picture): Promise<void> }>("WorkoutImage");
+
+const picture = (f: File) => new Promise<Picture>((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok({ name: f.name, data: (r.result as string).split(",")[1] });
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(f);
+});
+/** The WebView can't download or share files, so the app does it. */
+export const saveImage = async (f: File) => WorkoutImage.save(await picture(f));
+export const shareImage = async (f: File) => WorkoutImage.share(await picture(f));
 
 /** Call before the first render. */
 export async function initNative() {

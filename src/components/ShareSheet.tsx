@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Workout } from "../lib/types";
 import { getShare, NAME_MAX, saveShare, shareUrl, stopSharing, type Profile, type Share } from "../lib/share";
+import { NATIVE } from "../lib/backend";
 import { Person } from "./Person";
 import { headline } from "../lib/summary";
 import { workoutImage } from "./shareImage";
@@ -158,12 +159,17 @@ function Switch({ label, hint, on, onChange }: { label: string; hint: string; on
   );
 }
 
+/** Android app only. Not inside a try, where the bundler would keep the import in the web build. */
+async function inApp(method: "saveImage" | "shareImage", f: File) {
+  if (NATIVE) await (await import("../lib/native"))[method](f);
+}
+
 /** The workout as a picture, made only when asked for: shared straight to an app where the device can, else saved. */
 function ImagePanel({ w }: { w: Workout }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const made = useRef<{ w: Workout; file: File } | null>(null); // kept so a second tap shares at once
-  const canShare = !!navigator.canShare?.({ files: [new File([], "x.png", { type: "image/png" })] });
+  const canShare = NATIVE || !!navigator.canShare?.({ files: [new File([], "x.png", { type: "image/png" })] });
 
   const file = async () => {
     if (made.current?.w === w) return made.current.file;
@@ -176,13 +182,21 @@ function ImagePanel({ w }: { w: Workout }) {
     try { await fn(await file()); } catch (e) { setMsg(`Couldn't make the image: ${(e as Error).message}`); } finally { setBusy(false); }
   };
   const save = () => run(async (f) => {
+    if (NATIVE) {
+      try { await inApp("saveImage", f); setMsg("Saved to your photos."); }
+      catch (e) { setMsg(`Couldn't save the image: ${(e as Error).message}`); }
+      return;
+    }
     const url = URL.createObjectURL(f);
     const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
   const share = () => run(async (f) => {
-    try { await navigator.share({ files: [f], title: headline(w) }); }
+    try {
+      if (NATIVE) await inApp("shareImage", f);
+      else await navigator.share({ files: [f], title: headline(w) });
+    }
     catch (e) {
       const name = (e as Error).name;
       // Some browsers allow sharing only straight after a tap, and making the image took a moment.
