@@ -36,7 +36,7 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/\by hold|\by raise/, ["Traps"], ["Rear delts", "Side delts", "Rhomboids"]], // prone Y: lower traps target
   [/shrug/, ["Traps"], ["Forearms"]],
   // back
-  [/pull ?up|chin ?up|pulldown|lat /, ["Lats"], ["Biceps", "Rhomboids", "Rear delts"]],
+  [/pull ?up|chin ?up|pulldown|\blat /, ["Lats"], ["Biceps", "Rhomboids", "Rear delts"]],
   [/renegade/, ["Lats", "Rhomboids"], ["Biceps", "Abs", "Rear delts"]],
   [/\brow\b/, ["Lats", "Rhomboids"], ["Biceps", "Rear delts", "Traps"]],
   // chest
@@ -44,7 +44,7 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/pec deck|(cable|chest) crossover|^crossover$|chest fly/, ["Chest"], ["Front delts"]],
   [/close grip bench/, ["Triceps"], ["Chest", "Front delts"]], // ExRx: triceps target
   [/push ?up|bench|chest press|floor press/, ["Chest"], ["Triceps", "Front delts"]],
-  [/^(?!.*\bleg\b).*(incline|decline).*press/, ["Chest"], ["Front delts", "Triceps"]],
+  [/^(?!.*\bleg\b).*(flat|incline|decline).*press/, ["Chest"], ["Front delts", "Triceps"]],
   // hips and legs
   [/single leg rdl/, ["Hamstrings", "Glutes"], ["Lower back", "Glute med"]], // standing on one leg makes glute med hold the pelvis level
   [/\brdl\b|romanian|stiff ?leg|good morning/, ["Hamstrings", "Glutes"], ["Lower back"]],
