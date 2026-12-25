@@ -12,7 +12,7 @@ const ID = "0f8fad5bd9cb469fa16570867728950e";
 const h = vi.hoisted(() => ({
   session: null as unknown,
   getSession: vi.fn(),
-  api: { listWorkouts: vi.fn(), listPlan: vi.fn(), saveWorkout: vi.fn(), deleteWorkout: vi.fn(), addToPlan: vi.fn(), updatePlanItem: vi.fn(), removeFromPlan: vi.fn(), savePlanItems: vi.fn(), fromRow: vi.fn() },
+  api: { listWorkouts: vi.fn(), listPlan: vi.fn(), saveWorkout: vi.fn(), deleteWorkout: vi.fn(), updatePlanItem: vi.fn(), removeFromPlan: vi.fn(), savePlanItems: vi.fn(), fromRow: vi.fn() },
   workoutImage: vi.fn(),
   share: { getShare: vi.fn(), saveShare: vi.fn(), stopSharing: vi.fn(), getSharedWorkout: vi.fn() },
 }));

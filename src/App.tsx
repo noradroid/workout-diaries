@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/auth-js";
 import { supabase } from "./lib/supabase";
 import { completeGoogleSignIn, devSignInEnabled, signInAsDevUser, signInWithGoogle } from "./lib/auth";
@@ -109,7 +109,7 @@ function Login({ initialError, hasDiary, onSkip }: { initialError: string; hasDi
   );
 }
 
-type Store = Pick<typeof api, "listWorkouts" | "saveWorkout" | "deleteWorkout" | "listPlan" | "addToPlan" | "updatePlanItem" | "removeFromPlan">;
+type Store = Pick<typeof api, "listWorkouts" | "saveWorkout" | "deleteWorkout" | "listPlan" | "savePlanItems" | "updatePlanItem" | "removeFromPlan">;
 interface DiaryProps {
   store: Store;
   user?: local.Owner; // signed in: the diary is also copied to this device
@@ -120,7 +120,7 @@ interface DiaryProps {
 }
 
 function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryProps) {
-  const { listWorkouts, saveWorkout, deleteWorkout, listPlan, addToPlan, updatePlanItem, removeFromPlan } = store;
+  const { listWorkouts, saveWorkout, deleteWorkout, listPlan, savePlanItems, updatePlanItem, removeFromPlan } = store;
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false); // at least one load worked
@@ -142,16 +142,25 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
   const { view, open } = route;
   useEffect(() => closeShare(), [open, closeShare]); // Back, or another workout
 
+  // Changes to the next-workout list show at once and are saved in order, so removing an exercise can't overtake adding it.
+  const planWrites = useRef<Promise<unknown>>(Promise.resolve());
+  const writePlan = (fn: () => Promise<void>) => {
+    const p = planWrites.current.then(fn);
+    planWrites.current = p.catch(() => undefined);
+    return p;
+  };
+  const freshPlan = useCallback(() => planWrites.current.then(listPlan).catch(() => null), [listPlan]);
+
   const reload = useCallback(async () => {
     try {
-      const [ws, pl] = await Promise.all([listWorkouts(), listPlan().catch(() => null)]);
+      const [ws, pl] = await Promise.all([listWorkouts(), freshPlan()]);
       setWorkouts(ws); setError("");
       if (pl) { setPlan(pl); setPlanLoaded(true); }
       setLoaded(true);
     }
     catch (e) { setError((e as Error).message); }
     finally { setLoading(false); }
-  }, [listWorkouts, listPlan]);
+  }, [listWorkouts, freshPlan]);
   useEffect(() => { reload(); }, [reload]);
 
   // Signed in: keep this device's copy current, so a sign-out or expired session carries on from here.
@@ -162,7 +171,7 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
     try {
       // Offline, requests keep retrying for a while; don't make signing out wait for that.
       const late = new Promise<null>((r) => setTimeout(() => r(null), 3000));
-      const latest = await Promise.race([Promise.all([listWorkouts(), listPlan().catch(() => null)]), late]);
+      const latest = await Promise.race([Promise.all([listWorkouts(), freshPlan()]), late]);
       if (latest) local.mirrorLocal(user, ...latest);
     } catch { /* keep the copy from the last load */ }
     const err = await signOut();
@@ -215,19 +224,24 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
     const have = new Set(plan.map((p) => nameKey(p.activity.name)));
     const fresh = activities.filter((a) => !have.has(nameKey(a.name)));
     if (!fresh.length) { setToast("Already in your next workout"); return; }
+    const items = fresh.map((activity) => ({ id: crypto.randomUUID(), activity, createdAt: new Date().toISOString() }));
+    setPlan((p) => [...p, ...items]);
+    setToast(fresh.length === 1 ? `${fresh[0].name} added to next workout` : `${fresh.length} exercises added to next workout`);
     try {
-      await addToPlan(fresh);
-      setPlan(await listPlan()); setPlanLoaded(true);
-      setToast(fresh.length === 1 ? `${fresh[0].name} added to next workout` : `${fresh.length} exercises added to next workout`);
-    } catch (e) { setToast((e as Error).message); }
+      await writePlan(() => savePlanItems(items));
+      if (!planLoaded) reload(); // the rest of the list is still missing
+    } catch (e) {
+      setPlan((p) => p.filter((x) => !items.some((i) => i.id === x.id)));
+      setToast((e as Error).message); reload();
+    }
   };
   const unqueue = async (id: string) => {
     setPlan((p) => p.filter((x) => x.id !== id));
-    try { await removeFromPlan([id]); } catch (e) { setToast((e as Error).message); reload(); }
+    try { await writePlan(() => removeFromPlan([id])); } catch (e) { setToast((e as Error).message); reload(); }
   };
   const editQueued = async (id: string, activity: Activity) => {
     setPlan((p) => p.map((x) => (x.id === id ? { ...x, activity } : x)));
-    try { await updatePlanItem(id, activity); } catch (e) { setToast((e as Error).message); reload(); }
+    try { await writePlan(() => updatePlanItem(id, activity)); } catch (e) { setToast((e as Error).message); reload(); }
   };
   // Exercises already in the workout in progress are left out of the list.
   const inLive = new Set(live?.items.flatMap((i) => i.planIds));
@@ -317,7 +331,7 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
           onSave={async (w) => {
             await saveWorkout(w);
             if (finishing) {
-              await removeFromPlan(live?.items.filter(isLogged).flatMap((i) => i.planIds) ?? []).catch(() => undefined);
+              await writePlan(() => removeFromPlan(live?.items.filter(isLogged).flatMap((i) => i.planIds) ?? [])).catch(() => undefined);
               saveLive(null); go("diary");
             }
             await reload(); closeDraft(); setToast(finishing ? "Workout saved" : w.id ? "Updated" : "Logged");

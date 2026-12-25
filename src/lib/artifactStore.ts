@@ -61,9 +61,9 @@ export async function listPlan(): Promise<PlanItem[]> {
     .map((p) => ({ ...p, activity: { ...p.activity, primaryMuscles: p.activity.primaryMuscles ?? [], secondaryMuscles: p.activity.secondaryMuscles ?? [] } }))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
-export async function addToPlan(activities: Activity[]): Promise<void> {
+export async function savePlanItems(items: PlanItem[]): Promise<void> {
   const d = await db();
-  for (const activity of activities) await d.doc(`plan/${crypto.randomUUID()}`).set({ activity, createdAt: new Date().toISOString() });
+  for (const { id, activity, createdAt } of items) await d.doc(`plan/${id}`).set({ activity, createdAt });
 }
 export async function updatePlanItem(id: string, activity: Activity): Promise<void> {
   await (await db()).doc(`plan/${id}`).update({ activity });

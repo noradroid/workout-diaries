@@ -146,7 +146,7 @@ describe("a diary kept on the device", () => {
     const carol = await makeUser("carol");
     const dave = await makeUser("dave");
     await local.saveWorkout(base({ title: "guest", activities: [act("resistance", "Squat", { sets: 3 })] }));
-    await local.addToPlan([act("resistance", "Lunge")]);
+    await local.savePlanItems([{ id: crypto.randomUUID(), activity: act("resistance", "Lunge"), createdAt: new Date().toISOString() }]);
     await signIn(carol.email);
     await syncLocal(carol.id);
     const [w] = await api.listWorkouts();

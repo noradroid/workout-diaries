@@ -12,14 +12,9 @@ export async function listPlan(): Promise<PlanItem[]> {
   return (data as { id: string; activity: Activity; created_at: string }[]).map((r) => ({ id: r.id, activity: r.activity, createdAt: r.created_at }));
 }
 
-export async function addToPlan(activities: Activity[]): Promise<void> {
-  if (BACKEND === "artifact") return artifact.addToPlan(activities);
-  const { error } = await supabase.from("planned_activities").insert(activities.map((activity) => ({ activity })));
-  if (error) throw error;
-}
-
 /** Adds or replaces items under their own ids, keeping when they were queued. */
 export async function savePlanItems(items: PlanItem[]): Promise<void> {
+  if (BACKEND === "artifact") return artifact.savePlanItems(items);
   const { error } = await supabase.from("planned_activities")
     .upsert(items.map((p) => ({ id: p.id, activity: p.activity, created_at: p.createdAt })));
   if (error) throw error;

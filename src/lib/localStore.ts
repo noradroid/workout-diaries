@@ -97,12 +97,11 @@ export async function deleteWorkout(id: string): Promise<void> {
 
 export async function listPlan(): Promise<PlanItem[]> { return readLocal()?.plan ?? []; }
 
-export async function addToPlan(activities: Activity[]): Promise<void> {
+export async function savePlanItems(items: PlanItem[]): Promise<void> {
   edit((d) => {
-    for (const activity of activities) {
-      const id = crypto.randomUUID();
-      d.plan.push({ id, activity, createdAt: new Date().toISOString() });
-      mark(d, id);
+    for (const item of items) {
+      d.plan = [...d.plan.filter((p) => p.id !== item.id), item];
+      mark(d, item.id);
     }
   });
 }

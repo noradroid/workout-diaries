@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanItem, Workout, WorkoutInput } from "./types";
-import { ex, runAct, workout } from "../test/fixtures";
+import { ex, planItem, runAct, workout } from "../test/fixtures";
 
 type Row = Workout & { user: string; deleted?: boolean };
 const h = vi.hoisted(() => ({ user: "a", rows: [] as unknown[], plan: [] as unknown[], fail: null as null | ((w: { title: string }) => unknown), after: null as null | (() => unknown) }));
@@ -109,7 +109,7 @@ describe("merge", () => {
     seed("a", "old");
     h.plan = [{ id: "p", user: "a", createdAt: "", activity: ex("Squat") }];
     await local.saveWorkout(input("new"));
-    await local.addToPlan([ex("squat"), ex("Lunge")]);
+    await local.savePlanItems([ex("squat"), ex("Lunge")].map(planItem));
     expect(await syncLocal("a")).toBe(1);
     expect(titles("a")).toEqual(["new", "old"]);
     expect(names("a")).toEqual(["Lunge", "Squat"]);
@@ -184,7 +184,7 @@ describe("changes while signed out, across tabs", () => {
     await local.deleteWorkout("run");
     await local.saveWorkout(input("run again", { sourceRef: "gpx:1" }));
     await local.removeFromPlan(["p"]);
-    await local.addToPlan([ex("Squat", { sets: 5 })]);
+    await local.savePlanItems([planItem(ex("Squat", { sets: 5 }))]);
     await decide("a", "device");
     expect(titles("a")).toEqual(["run again"]);
     expect(planRows().map((p) => p.activity)).toMatchObject([{ name: "Squat", sets: 5 }]);
@@ -235,7 +235,7 @@ describe("workouts that differ", () => {
   it("changes nothing until every one is answered", async () => {
     await editHere();
     await local.saveWorkout(input("new", { date: "2026-12-01" }));
-    await local.addToPlan([ex("Lunge")]);
+    await local.savePlanItems([planItem(ex("Lunge"))]);
     await expect(syncLocal("a")).rejects.toBeInstanceOf(NeedsAnswers);
     expect(titles("a")).toEqual(["old"]);
     expect(names("a")).toEqual([]);

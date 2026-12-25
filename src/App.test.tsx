@@ -21,7 +21,6 @@ const h = vi.hoisted(() => ({
     saveWorkout: vi.fn(),
     deleteWorkout: vi.fn(),
     listPlan: vi.fn(),
-    addToPlan: vi.fn(),
     updatePlanItem: vi.fn(),
     removeFromPlan: vi.fn(),
     savePlanItems: vi.fn(),
@@ -57,9 +56,7 @@ beforeEach(() => {
   h.api.deleteWorkout.mockImplementation(async (id: string) => { db = db.filter((x) => x.id !== id); });
   plan = [];
   h.api.listPlan.mockImplementation(async () => plan.map((p) => ({ ...p })));
-  h.api.addToPlan.mockImplementation(async (as: Activity[]) => {
-    plan = [...plan, ...as.map((activity, i) => ({ id: `p${plan.length + i}`, activity, createdAt: "2026-12-18T10:00:00Z" }))];
-  });
+  h.api.savePlanItems.mockImplementation(async (items: PlanItem[]) => { plan = [...plan.filter((p) => !items.some((i) => i.id === p.id)), ...items]; });
   h.api.updatePlanItem.mockImplementation(async (id: string, activity: Activity) => { plan = plan.map((p) => (p.id === id ? { ...p, activity } : p)); });
   h.api.removeFromPlan.mockImplementation(async (ids: string[]) => { plan = plan.filter((p) => !ids.includes(p.id)); });
 });
@@ -439,13 +436,14 @@ describe("diary", () => {
     expect(within(hints).getByText("Calves")).toBeInTheDocument();
 
     await user.click(within(hints).getByRole("button", { name: "+ Shoulder press" }));
-    expect(h.api.addToPlan).toHaveBeenCalledWith([expect.objectContaining({ name: "Shoulder press", sets: 3, reps: 18, weightKg: 3 })]);
+    expect(h.api.savePlanItems).toHaveBeenCalledWith([expect.objectContaining({ activity: expect.objectContaining({ name: "Shoulder press", sets: 3, reps: 18, weightKg: 3 }) })]);
+    const queuedId = plan[0].id;
     expect(await screen.findByText("Shoulder press added to next workout")).toBeInTheDocument();
     const next = screen.getByRole("region", { name: "Next workout" });
     expect(within(next).getByText("1 exercise to do")).toBeInTheDocument();
 
     await user.click(within(hints).getByRole("button", { name: "+ Shoulder press" }));
-    expect(h.api.addToPlan).toHaveBeenCalledTimes(1);
+    expect(h.api.savePlanItems).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Already in your next workout")).toBeInTheDocument();
 
     await user.click(within(next).getByRole("button", { name: "Start" }));
@@ -454,7 +452,7 @@ describe("diary", () => {
     await user.click(within(screen.getByRole("dialog", { name: "Finish workout" })).getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(lastSaved().activities).toMatchObject([{ name: "Shoulder press", sets: 3, reps: 18, weightKg: 3 }]);
-    expect(h.api.removeFromPlan).toHaveBeenCalledWith(["p0"]);
+    expect(h.api.removeFromPlan).toHaveBeenCalledWith([queuedId]);
     expect(screen.queryByRole("region", { name: "Next workout" })).not.toBeInTheDocument();
   });
 
@@ -551,8 +549,36 @@ describe("diary", () => {
     const { user } = await setup();
     await user.click(await screen.findByRole("button", { name: "Leg day" }));
     await user.click(screen.getByRole("button", { name: "Add Squat to your next workout" }));
-    expect(h.api.addToPlan).toHaveBeenCalledWith([expect.objectContaining({ name: "Squat", sets: 3, reps: 10 })]);
+    expect(h.api.savePlanItems).toHaveBeenCalledWith([expect.objectContaining({ activity: expect.objectContaining({ name: "Squat", sets: 3, reps: 10 }) })]);
     expect(await screen.findByRole("button", { name: "Squat is in your next workout" })).toBeDisabled();
+  });
+
+  it("shows a queued exercise before it is saved, and removes it only after", async () => {
+    db = [workout({ id: "x", title: "Leg day", activities: [ex("Squat")] })];
+    let saved = () => {};
+    h.api.savePlanItems.mockImplementation((items: PlanItem[]) => new Promise<void>((r) => { saved = () => { plan = [...plan, ...items]; r(); }; }));
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Leg day" }));
+    await user.click(screen.getByRole("button", { name: "Add Squat to your next workout" }));
+    expect(screen.getByRole("button", { name: "Squat is in your next workout" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Diary" }));
+    await user.click(screen.getByRole("button", { name: "Remove Squat" }));
+    expect(screen.queryByRole("region", { name: "Next workout" })).not.toBeInTheDocument();
+    expect(h.api.removeFromPlan).not.toHaveBeenCalled();
+    await reactAct(async () => saved());
+    await waitFor(() => expect(h.api.removeFromPlan).toHaveBeenCalledTimes(1));
+    expect(plan).toEqual([]);
+  });
+
+  it("takes a queued exercise back off the list when it can't be saved", async () => {
+    db = [workout({ id: "x", title: "Leg day", activities: [ex("Squat")] })];
+    h.api.savePlanItems.mockRejectedValue(new Error("offline"));
+    const { user } = await setup();
+    await user.click(await screen.findByRole("button", { name: "Leg day" }));
+    await user.click(screen.getByRole("button", { name: "Add Squat to your next workout" }));
+    expect(await screen.findByText("offline")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Squat to your next workout" })).toBeEnabled();
   });
 
   it("shows a load error and retries", async () => {
