@@ -5,7 +5,7 @@ import type { LocalDiary } from "./localStore";
 import type { Workout } from "./types";
 
 const diary = (p: Partial<LocalDiary>): LocalDiary =>
-  ({ owner: { id: "a", email: "" }, workouts: [], plan: [], changed: [], deletedWorkouts: [], deletedPlan: [], before: {}, signedOut: true, ...p });
+  ({ owner: { id: "a", email: "" }, workouts: [], plan: [], changed: [], deletedWorkouts: [], deletedPlan: [], before: {}, ...p });
 const check = (d: LocalDiary, account: Workout[], same = true) => {
   const r = compare(d, account, same, new Map(d.workouts.map((w) => [w.id, w.id])));
   return { kinds: r.clashes.map((c) => c.kind), add: r.add.map((w) => w.id) };
@@ -17,13 +17,14 @@ describe("the same workout on both sides", () => {
   it.each([
     ["untouched", diary({ workouts: [old] }), [old], []],
     ["edited here", diary({ workouts: [here], changed: ["x"], before: { x: old } }), [old], ["changed-here"]],
-    ["edited in the account", diary({ workouts: [old] }), [there], ["changed-account"]],
+    ["edited in the account only", diary({ workouts: [old] }), [there], []],
     ["edited in both", diary({ workouts: [here], changed: ["x"], before: { x: old } }), [there], ["changed-both"]],
     ["edited the same way in both", diary({ workouts: [here], changed: ["x"], before: { x: old } }), [here], []],
     ["edited here and changed back", diary({ workouts: [old], changed: ["x"], before: { x: old } }), [old], []],
     ["edited here, before edits were remembered", diary({ workouts: [here], changed: ["x"] }), [old], ["changed"]],
     ["deleted here", diary({ deletedWorkouts: ["x"], before: { x: old } }), [old], ["deleted-here"]],
-    ["deleted in the account", diary({ workouts: [old] }), [], ["deleted-account"]],
+    ["deleted in the account only", diary({ workouts: [old] }), [], []],
+    ["edited here and changed back, edited in the account", diary({ workouts: [old], changed: ["x"], before: { x: old } }), [there], []],
     ["edited here, deleted in the account", diary({ workouts: [here], changed: ["x"], before: { x: old } }), [], ["deleted-account"]],
     ["deleted in both", diary({ deletedWorkouts: ["x"], before: { x: old } }), [], []],
   ])("%s", (_n, d, account, kinds) => {

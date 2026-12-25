@@ -21,8 +21,8 @@ src/
               muscles (per-exercise muscle guesses and load, resistance only), summary (headlines, week totals,
               last time, highlights), artifactStore (storage for the artifact build),
               localStore (the diary in this browser), session (the workout in progress), sync (sends it to the account on sign-in),
-              share (share links), native (what the Android app does differently)
-  components/ LiveWorkout (the workout in progress), SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout; WorkoutView is its read-only part), ShareSheet, SharedWorkout (the public page), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
+              share (share links), settings (preferences for this device), native (what the Android app does differently)
+  components/ LiveWorkout (the workout in progress), SyncGate (what happens to the device's diary after sign-in), Feed, Calendar, Trends, Detail (one workout; WorkoutView is its read-only part), ShareSheet, shareImage (draws a workout as a picture), SettingsSheet, SharedWorkout (the public page), Composer (+ Stepper, TimeInput), WorkoutCard, Muscles + BodyMap,
               Charts (hand-rolled SVG)
   *.test.ts(x) unit tests (lib) and interaction tests (App.test.tsx)
 tests/integration/  the app's API layer against a local Supabase (real Auth, PostgREST, RLS)
@@ -101,7 +101,8 @@ Setup:
 | Diary on this device | What happens |
 |---|---|
 | Never in an account | Added to the account, next to what is already there. Possible duplicates are asked about (below). Runs the account already imported and exercises already on its next-workout list are skipped |
-| Belongs to the account signing in | Workouts that differ are asked about (below). Then the changes made while signed out are sent |
+| Belongs to the account signing in, nothing changed while signed out | Replaced by the account's diary, without asking |
+| Belongs to the account signing in, with changes made while signed out | Changed workouts that differ from the account's are asked about (below). Then the changes are sent. Everything else takes the account's version, deletions included |
 | Belongs to a different account | Asks first: sign out and keep it, add it to the signed-in account (possible duplicates are asked about), overwrite that account with it, or remove it and continue |
 | Couldn't be saved | Stays on the device. Asks: try again, sign out and keep it, or remove it and continue |
 
@@ -110,8 +111,10 @@ Setup:
 | On this device and in the account | What happens |
 |---|---|
 | Same workout (same id), same contents | Nothing to ask |
-| Same workout, edited on either side or both | Asks: this device's version, the account's, or both |
-| Same workout, deleted on one side | Asks: delete it or keep it |
+| Same workout, not changed on this device | The account's version is used, or it stays deleted there |
+| Same workout, edited on this device | Asks: this device's version, the account's, or both |
+| Same workout, deleted on this device | Asks: delete it or keep it |
+| Same workout, edited on this device and deleted in the account | Asks: put it back or leave it deleted |
 | Separate workouts with the same contents | One is kept |
 | Separate workouts with the same date and time of day (or none set on one side) and at least one exercise in common | Asks: this device's version, the account's, or both |
 | Anything else | Both are kept |
@@ -126,9 +129,17 @@ The local diary is cleared only after everything is saved or the user chooses to
 
 Finishing opens the composer, then saves an ordinary workout with only what was logged. Equal sets share a line and each different set gets its own (`Squat 2 × 10`, `Squat 1 × 8`). The history, comparisons and bests treat those lines as one exercise (`src/lib/exercises.ts`). Total time runs from the start to the last set logged, and is left blank beyond 4 hours.
 
+## Settings
+
+**Settings** in the header turns the "Muscles to work on" suggestions in the diary on or off. It is kept on this device (`wd-settings`, `src/lib/settings.ts`) and never syncs.
+
 ## Sharing a workout
 
-**Share** on a workout makes a link (`/s/<id>`) that anyone can open without an account. The owner needs one: a diary kept only on the device can't be linked to.
+**Share** on a workout offers an image and a link.
+
+**Image**: a PNG with the title, date, main figures, muscles worked and up to 12 activity lines. Notes are left out. It is drawn on the device (`src/components/shareImage.ts`), so it needs no account. **Share image** shows only where the browser can share files; **Save image** downloads it.
+
+**Link**: `/s/<id>`, which anyone can open without an account. The owner needs one: a diary kept only on the device can't be linked to.
 
 | Detail | On the link |
 |---|---|
@@ -141,7 +152,7 @@ Finishing opens the composer, then saves an ordinary workout with only what was 
 - The link shows the workout as it is now, so later edits appear. **Turn off link** or deleting the workout stops it; sharing again makes a new link.
 - One row in `workout_shares` per shared workout. Its random id is the link's secret, always made by the database.
 - Visitors call `shared_workout(id)`, the only thing `anon` can do. It leaves hidden details out of the response, so they never reach the visitor's browser. **A new workout column is not shared until it is added there.**
-- Code: `src/lib/share.ts`, `ShareSheet`, `SharedWorkout` (the public page). `vercel.json` keeps `/s/` pages out of search engines. The artifact build has no sharing.
+- Code: `src/lib/share.ts`, `ShareSheet`, `SharedWorkout` (the public page). `vercel.json` keeps `/s/` pages out of search engines. The artifact build offers only the image.
 
 ## Tests
 

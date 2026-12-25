@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MUSCLES } from "./muscles";
-import { STALE_DAYS, muscleRecency, staleMuscles, suggestionsFor } from "./stale";
+import { GYM_EXERCISES, STALE_DAYS, STARTER_EXERCISES, muscleRecency, staleMuscles, suggestionsFor } from "./stale";
 import { act, ex, runAct, workout } from "../test/fixtures";
 
 const today = "2026-12-20";
@@ -56,5 +56,13 @@ describe("suggestionsFor", () => {
       expect(suggestionsFor(m, []).length).toBeGreaterThan(0);
     }
     expect(suggestionsFor("Adductors", []).map((x) => x.name)).toEqual(["Side-lying adduction", "Copenhagen plank"]);
+  });
+});
+
+describe("gym exercises", () => {
+  it("are offered when naming an exercise but never suggested for muscles not trained lately", () => {
+    const hinted = new Set(MUSCLES.flatMap((m) => suggestionsFor(m, []).map((x) => x.name)));
+    for (const g of GYM_EXERCISES) expect(STARTER_EXERCISES).toContain(g);
+    expect(GYM_EXERCISES.filter((g) => hinted.has(g))).toEqual(["Hip thrust"]); // also a home move, in the library
   });
 });

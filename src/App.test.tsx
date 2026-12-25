@@ -3,6 +3,7 @@ import { act as reactAct, render, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import type { Activity, PlanItem, Workout, WorkoutInput } from "./lib/types";
 import { act, ex, runAct, workout } from "./test/fixtures";
+import * as local from "./lib/localStore";
 
 const h = vi.hoisted(() => ({
   session: null as unknown,
@@ -229,13 +230,22 @@ describe("without an account", () => {
     await screen.findByRole("button", { name: "Leg day" });
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByText(/will sync when you sign in again/);
-    db = [{ ...db[0], activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 25 })] }]; // on another device
+    // Both edited on this device while signed out...
+    const edit = async (id: string, p: Partial<Workout>) => {
+      const { createdAt: _c, ...w } = local.readLocal()!.workouts.find((x) => x.id === id)!;
+      await local.saveWorkout({ ...w, ...p });
+    };
+    await edit("x", { activities: [ex("Squat", { sets: 3, reps: 12, weightKg: 20 })] });
+    await edit("y", { title: "Old run, edited" });
+    // ...and changed on another device: x heavier, y deleted.
+    db = [{ ...db[0], activities: [ex("Squat", { sets: 3, reps: 10, weightKg: 25 })] }];
     signIn(A);
 
     const ask = await screen.findByRole("alertdialog");
     expect(ask).toHaveTextContent("1 of 2");
+    expect(ask).toHaveTextContent("edited both on this device and in your account");
     expect(within(ask).getByRole("heading")).toHaveFocus();
-    expect(within(ask).getByRole("row", { name: "Squat 3 × 10 · 20 kg 3 × 10 · 25 kg" })).toBeInTheDocument();
+    expect(within(ask).getByRole("row", { name: "Squat 3 × 12 · 20 kg 3 × 10 · 25 kg" })).toBeInTheDocument();
     expect(within(ask).getByRole("button", { name: "Next" })).toBeDisabled();
     await user.click(within(ask).getByRole("radio", { name: "Use this device's version" }));
     await user.click(within(ask).getByRole("button", { name: "Next" }));
@@ -250,7 +260,24 @@ describe("without an account", () => {
     await user.click(within(ask).getByRole("button", { name: "Save choices" }));
 
     expect(await screen.findByText("1 workout saved to your account")).toBeInTheDocument();
-    expect(db).toMatchObject([{ id: "x", activities: [{ weightKg: 20 }] }]);
+    expect(db).toMatchObject([{ id: "x", activities: [{ reps: 12, weightKg: 20 }] }]);
+  });
+
+  it("takes the account's diary as it is when nothing was changed on this device", async () => {
+    h.session = { user: A };
+    const signIn = liveAuth();
+    db = [workout({ id: "x", title: "Leg day", activities: [ex("Squat")] }), workout({ id: "y", title: "Old run", activities: [runAct(5, 1500)] })];
+    const { user } = await setup();
+    await screen.findByRole("button", { name: "Leg day" });
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByText(/will sync when you sign in again/);
+    db = [{ ...db[0], title: "Renamed elsewhere" }]; // on another device: renamed one, deleted the other
+    signIn(A);
+    expect(await screen.findByRole("button", { name: "Renamed elsewhere" })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Old run" })).not.toBeInTheDocument();
+    expect(h.api.saveWorkout).not.toHaveBeenCalled();
+    await waitFor(() => expect(stored().workouts).toMatchObject([{ id: "x", title: "Renamed elsewhere" }]));
   });
 
   it("can decide later: signing out keeps the diary as it is", async () => {
@@ -429,6 +456,20 @@ describe("diary", () => {
     expect(lastSaved().activities).toMatchObject([{ name: "Shoulder press", sets: 3, reps: 18, weightKg: 3 }]);
     expect(h.api.removeFromPlan).toHaveBeenCalledWith(["p0"]);
     expect(screen.queryByRole("region", { name: "Next workout" })).not.toBeInTheDocument();
+  });
+
+  it("turns the muscle hints off in Settings, and remembers it", async () => {
+    db = [workout({ id: "b", date: "2026-12-08", activities: [ex("Shoulder press", { sets: 3 })] })];
+    const { user, unmount } = await setup();
+    await screen.findByRole("region", { name: "Muscles to work on" });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("switch", { name: "Muscles to work on" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Muscles to work on" })).not.toBeInTheDocument();
+    unmount();
+    render(<App />);
+    await screen.findByRole("region", { name: "This week" });
+    expect(screen.queryByRole("region", { name: "Muscles to work on" })).not.toBeInTheDocument();
   });
 
   it("does not hint at muscles for someone who only runs", async () => {

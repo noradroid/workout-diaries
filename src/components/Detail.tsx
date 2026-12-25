@@ -10,7 +10,7 @@ interface Props {
   onRepeat: (w: Workout) => void;
   onDelete: (w: Workout) => void;
   onStartLive?: (w: Workout) => void; // absent while a workout is in progress
-  onShare?: () => void; // absent where links can't be made (the artifact build)
+  onShare?: () => void;
   onStart: (activities: Activity[]) => void; // adds to the next-workout list
   plan: PlanItem[];
 }

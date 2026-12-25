@@ -54,12 +54,13 @@ export function compare(local: LocalDiary, account: Workout[], same: boolean, id
     const r = byId.get(idIn.get(w.id)!);
     const before = same ? local.before[w.id] : undefined;
     const edited = !same || local.changed.includes(w.id);
+    const here = before ? !sameContent(before, w) : edited; // changed on this device since the last sync
     if (r) {
-      if (sameContent(w, r)) continue;
-      const here = before ? !sameContent(before, w) : edited;
+      // Not changed here: the account's version stands, whatever it is now. Nothing to ask.
+      if (!here || sameContent(w, r)) continue;
       const there = before ? !sameContent(before, r) : !edited;
       clashes.push(clash(here && there ? "changed-both" : there ? "changed-account" : before ? "changed-here" : "changed", w, r));
-    } else if (before || !edited) clashes.push(clash("deleted-account", w, null));
+    } else if (before || !edited) { if (here) clashes.push(clash("deleted-account", w, null)); } // deleted there, untouched here: stays deleted
     else fresh.push(w);
   }
   if (same) for (const id of new Set(local.deletedWorkouts)) {

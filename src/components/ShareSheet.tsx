@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import type { Workout } from "../lib/types";
 import { getShare, NAME_MAX, saveShare, shareUrl, stopSharing, type Profile, type Share } from "../lib/share";
 import { Person } from "./Person";
+import { headline } from "../lib/summary";
+import { workoutImage } from "./shareImage";
 
 interface Props {
   w: Workout;
   profile: Profile | null; // null: signed out, so the workout is only on this device
-  onSignIn?: () => void;
+  onSignIn?: () => void; // absent where there are no accounts (the artifact build): only the image is offered
   onClose: () => void;
 }
 
-/** Makes a workout's share link and sets what it shows. */
+/** Shares a workout as an image, and makes its share link and sets what that shows. */
 export function ShareSheet({ w, profile, onSignIn, onClose }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -35,8 +37,14 @@ export function ShareSheet({ w, profile, onSignIn, onClose }: Props) {
         </div>
         {profile ? <Settings w={w} profile={profile} /> : (
           <div className="sheet-body">
-            <p className="share-lead">This workout is saved on this device only. Sign in to save it to your account, then you can share a link to it.</p>
-            <button className="btn primary big" onClick={onSignIn}>Sign in</button>
+            <ImagePanel w={w} />
+            {onSignIn && (
+              <>
+                <h3 className="share-h">Link</h3>
+                <p className="share-lead">This workout is saved on this device only. Sign in to save it to your account, then you can share a link to it.</p>
+                <button className="btn primary big" onClick={onSignIn}>Sign in</button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -75,6 +83,7 @@ function Settings({ w, profile }: { w: Workout; profile: Profile }) {
   if (share === undefined) {
     return (
       <div className="sheet-body">
+        <ImagePanel w={w} />
         {err ? <div className="banner err" role="alert">Couldn't load sharing: {err}</div> : <div className="empty small">Loading</div>}
       </div>
     );
@@ -107,6 +116,8 @@ function Settings({ w, profile }: { w: Workout; profile: Profile }) {
   return (
     <>
       <div className="sheet-body">
+        <ImagePanel w={w} />
+        <h3 className="share-h">Link</h3>
         <p className="share-lead">Anyone with the link can see this workout without an account: its title, date, time of day, effort, exercises and numbers. Later edits show too.</p>
 
         <div className="panel"><Person name={want.name || null} photo={want.photo} note="How you appear to them" /></div>
@@ -144,5 +155,50 @@ function Switch({ label, hint, on, onChange }: { label: string; hint: string; on
       <span><b>{label}</b><small>{hint}</small></span>
       <input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
     </label>
+  );
+}
+
+/** The workout as a picture, made only when asked for: shared straight to an app where the device can, else saved. */
+function ImagePanel({ w }: { w: Workout }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const made = useRef<{ w: Workout; file: File } | null>(null); // kept so a second tap shares at once
+  const canShare = !!navigator.canShare?.({ files: [new File([], "x.png", { type: "image/png" })] });
+
+  const file = async () => {
+    if (made.current?.w === w) return made.current.file;
+    const f = new File([await workoutImage(w)], `workout-${w.date}.png`, { type: "image/png" });
+    made.current = { w, file: f };
+    return f;
+  };
+  const run = async (fn: (f: File) => Promise<void>) => {
+    setBusy(true); setMsg("");
+    try { await fn(await file()); } catch (e) { setMsg(`Couldn't make the image: ${(e as Error).message}`); } finally { setBusy(false); }
+  };
+  const save = () => run(async (f) => {
+    const url = URL.createObjectURL(f);
+    const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  });
+  const share = () => run(async (f) => {
+    try { await navigator.share({ files: [f], title: headline(w) }); }
+    catch (e) {
+      const name = (e as Error).name;
+      // Some browsers allow sharing only straight after a tap, and making the image took a moment.
+      if (name === "NotAllowedError") setMsg("The image is ready. Tap Share image again.");
+      else if (name !== "AbortError") setMsg("Sharing didn't work here. Save the image and share it from your photos.");
+    }
+  });
+
+  return (
+    <section className="share-img" aria-label="Share as image">
+      <h3 className="share-h">Image</h3>
+      <div className="row">
+        {canShare && <button className="btn primary" disabled={busy} onClick={share}>Share image</button>}
+        <button className={`btn${canShare ? "" : " primary"}`} disabled={busy} onClick={save}>Save image</button>
+      </div>
+      <div className="hint" role="status">{busy ? "Making the image" : msg || "A picture of this workout with its muscles. Notes aren't included."}</div>
+    </section>
   );
 }

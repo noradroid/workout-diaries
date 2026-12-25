@@ -18,8 +18,12 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/glute kickback/, ["Glutes"], ["Hamstrings"]],
   [/tricep.*dip|bench dip|\bdip\b/, ["Triceps"], ["Chest", "Front delts"]],
   [/tricep|skull ?crusher|kickback/, ["Triceps"], []],
+  [/pushdown|push down/, ["Triceps"], []], // gym: cable / rope pushdowns
   [/hammer curl/, ["Biceps", "Forearms"], []], // ExRx: brachioradialis (forearm) target, biceps synergist; datasets say biceps
   [/wrist curl/, ["Forearms"], []],
+  [/reverse curl/, ["Forearms"], ["Biceps"]], // ExRx: brachioradialis target
+  [/reverse nordic/, ["Quads"], []],
+  [/leg curl|hamstring curl|nordic/, ["Hamstrings"], ["Calves"]], // before "curl": a leg curl is not a biceps move
   [/farmer/, ["Forearms"], ["Traps", "Abs"]],
   [/curl/, ["Biceps"], ["Forearms"]],
   // shoulders (ExRx: presses target the front delts; raises the side delts; reverse flies the rear delts)
@@ -28,7 +32,7 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/upright row/, ["Side delts", "Traps"], ["Front delts", "Biceps"]],
   [/lateral raise/, ["Side delts"], ["Front delts", "Traps"]],
   [/front raise/, ["Front delts"], ["Side delts", "Chest"]],
-  [/reverse fly|rear delt|face pull/, ["Rear delts"], ["Rhomboids", "Traps"]],
+  [/reverse fly|reverse pec|rear delt|face pull/, ["Rear delts"], ["Rhomboids", "Traps"]],
   [/\by hold|\by raise/, ["Traps"], ["Rear delts", "Side delts", "Rhomboids"]], // prone Y: lower traps target
   [/shrug/, ["Traps"], ["Forearms"]],
   // back
@@ -37,14 +41,18 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/\brow\b/, ["Lats", "Rhomboids"], ["Biceps", "Rear delts", "Traps"]],
   // chest
   [/\bfly\b|flye/, ["Chest"], ["Front delts"]],
+  [/pec deck|(cable|chest) crossover|^crossover$|chest fly/, ["Chest"], ["Front delts"]],
+  [/close grip bench/, ["Triceps"], ["Chest", "Front delts"]], // ExRx: triceps target
   [/push ?up|bench|chest press|floor press/, ["Chest"], ["Triceps", "Front delts"]],
+  [/^(?!.*\bleg\b).*(incline|decline).*press/, ["Chest"], ["Front delts", "Triceps"]],
   // hips and legs
   [/single leg rdl/, ["Hamstrings", "Glutes"], ["Lower back", "Glute med"]], // standing on one leg makes glute med hold the pelvis level
   [/\brdl\b|romanian|stiff ?leg|good morning/, ["Hamstrings", "Glutes"], ["Lower back"]],
-  [/deadlift/, ["Glutes"], ["Hamstrings", "Lower back", "Quads", "Adductors"]], // ExRx: glutes target
+  [/leg extension/, ["Quads"], []],
+  [/deadlift|rack pull/, ["Glutes"], ["Hamstrings", "Lower back", "Quads", "Adductors"]], // ExRx: glutes target
   [/swing/, ["Glutes", "Hamstrings"], ["Lower back", "Front delts"]],
-  [/adduction|copenhagen|groiner/, ["Adductors"], []],
-  [/abduction|clamshell|\bclam\b|fire hydrant|side.?lying leg raise|side leg raise|band walk|lateral walk|monster walk/, ["Glute med"], ["Glutes"]],
+  [/adduction|adductor|copenhagen|groiner/, ["Adductors"], []],
+  [/abduction|abductor|clamshell|\bclam\b|fire hydrant|side.?lying leg raise|side leg raise|band walk|lateral walk|monster walk/, ["Glute med"], ["Glutes"]],
   [/glute squat/, ["Glutes", "Quads"], ["Hamstrings", "Adductors"]], // not in the sources: the name says glute-focused
   [/wide squat|sumo|plie/, ["Quads"], ["Glutes", "Adductors", "Hamstrings"]], // wide stance adds adductor work, still a synergist
   [/squat|leg press/, ["Quads"], ["Glutes", "Adductors", "Hamstrings"]],
@@ -64,6 +72,7 @@ const RULES: [RegExp, Muscle[], Muscle[]][] = [
   [/v up/, ["Abs"], ["Hip flexors", "Obliques"]],
   [/dead ?bug|hollow/, ["Abs"], ["Hip flexors", "Obliques"]],
   [/crunch/, ["Abs"], ["Obliques"]],
+  [/ab wheel|rollout|roll out/, ["Abs"], ["Obliques", "Hip flexors"]],
 ];
 
 const AREA_MUSCLES: Record<string, Muscle[]> = {

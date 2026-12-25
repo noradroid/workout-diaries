@@ -1,6 +1,7 @@
 // The diary kept in this browser's localStorage. Signed out, it is the diary; signed in, it is a copy of the
-// account's, so signing out carries on from the latest state. Changes made while signed out are recorded so that
-// signing in again (src/lib/sync.ts) sends only those.
+// account's, so signing out carries on from the latest state. Changes made while signed out are recorded apart from
+// the account's data, so that signing in again (src/lib/sync.ts) sends only those; with none, the account's copy
+// simply replaces this one.
 import { nativeCopy } from "./nativeCopy";
 import type { Activity, PlanItem, Workout, WorkoutInput } from "./types";
 
@@ -13,11 +14,10 @@ export interface LocalDiary {
   deletedWorkouts: string[];
   deletedPlan: string[];
   before: Record<string, Workout>; // synced workouts edited or deleted since, as they were
-  signedOut: boolean; // used signed out since the last sync, so the account may have moved on
 }
 
 export const LOCAL_KEY = "wd-local";
-const empty = (): LocalDiary => ({ owner: null, workouts: [], plan: [], changed: [], deletedWorkouts: [], deletedPlan: [], before: {}, signedOut: false });
+const empty = (): LocalDiary => ({ owner: null, workouts: [], plan: [], changed: [], deletedWorkouts: [], deletedPlan: [], before: {} });
 
 /** The stored diary, or null if this browser has none. */
 export function readLocal(): LocalDiary | null {
@@ -35,27 +35,21 @@ function write(d: LocalDiary) {
 }
 
 export const startLocal = () => { if (!readLocal()) write(empty()); };
-/** Call whenever there is no session: the next sign-in then compares this diary with the account's. */
-export const markSignedOut = () => {
-  const d = readLocal();
-  if (!d?.owner || d.signedOut) return;
-  try { write({ ...d, signedOut: true }); } catch { /* storage is full: only changes will be compared */ }
-};
 export const clearLocal = () => { localStorage.removeItem(LOCAL_KEY); nativeCopy.save?.(LOCAL_KEY, null); };
 export const hasEntries = (d: LocalDiary) => d.workouts.length + d.plan.length > 0;
 export const hasChanges = (d: LocalDiary) => d.changed.length + d.deletedWorkouts.length + d.deletedPlan.length > 0;
 
 /**
  * What signing in as this user means for the local diary:
- *   none      nothing to send or compare
- *   merge     never in an account, or last in this one: compare, then send the changes
+ *   none      no changes made here: the account's diary replaces this one as it is
+ *   merge     changes made here, never in an account or last in this one: compare, then send them
  *   conflict  it belongs to a different account: ask first
  */
 export function syncNeed(userId: string): "none" | "merge" | "conflict" {
   const d = readLocal();
   if (!d) return "none";
   if (d.owner && d.owner.id !== userId) return hasEntries(d) || hasChanges(d) ? "conflict" : "none";
-  return hasChanges(d) || (d.owner && d.signedOut && hasEntries(d)) ? "merge" : "none";
+  return hasChanges(d) ? "merge" : "none";
 }
 
 /**

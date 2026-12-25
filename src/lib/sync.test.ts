@@ -95,7 +95,7 @@ describe("local store", () => {
     ["a guest diary", () => local.saveWorkout(input("x")), "merge"],
     ["this account's copy, unchanged", () => local.mirrorLocal(A, [workout()], []), "none"],
     ["this account's copy, edited", async () => { local.mirrorLocal(A, [workout({ id: "w" })], []); await local.deleteWorkout("w"); }, "merge"],
-    ["this account's copy, used signed out", () => { local.mirrorLocal(A, [workout()], []); local.markSignedOut(); }, "merge"],
+    ["this account's copy, used signed out without changes", () => local.mirrorLocal(A, [workout()], []), "none"],
     ["another account's copy", () => local.mirrorLocal({ id: "b", email: "" }, [workout()], []), "conflict"],
     ["another account's empty copy", () => local.mirrorLocal({ id: "b", email: "" }, [], []), "none"],
   ])("sync need for %s", async (_n, make, want) => {
@@ -250,12 +250,21 @@ describe("workouts that differ", () => {
     expect(local.readLocal()).toBeNull();
   });
 
-  it.each([["device", ["old"]], ["account", ["there"]], ["both", ["old", "there"]]] as const)("an edit in the account, answered %s", async (choice, want) => {
+  it("replaces this device's copy with the account's when nothing was changed here", async () => {
     seed("a", "w", squat("there"));
     local.mirrorLocal(A, [workout({ id: "w", ...squat("old") })], []);
-    local.markSignedOut();
-    await decide("a", choice);
-    expect(titles("a")).toEqual(want);
+    expect(local.syncNeed("a")).toBe("none");
+    local.mirrorLocal(A, rows().map(({ user: _u, ...w }) => w), []);
+    expect(await local.listWorkouts()).toMatchObject([{ id: "w", title: "there" }]);
+  });
+
+  it("takes the account's version of workouts not changed here, without asking", async () => {
+    seed("a", "w", squat("there")); seed("a", "gone");
+    local.mirrorLocal(A, [workout({ id: "w", ...squat("old") }), workout({ id: "gone" })], []);
+    rows().find((r) => r.id === "gone")!.deleted = true;
+    await local.saveWorkout(input("new"));
+    expect(await syncLocal("a")).toBe(1);
+    expect(titles("a")).toEqual(["new", "there"]);
   });
 
   it.each([["device", []], ["account", ["old"]]] as const)("a deletion here, answered %s", async (choice, want) => {

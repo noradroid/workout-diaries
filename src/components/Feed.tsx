@@ -19,6 +19,7 @@ interface Props {
   onStartPlan: () => void;
   onUnqueue: (id: string) => void;
   onEditQueued: (id: string, a: Activity) => void;
+  showHints?: boolean; // "Muscles to work on", which can be turned off in Settings
 }
 
 /** "14 – 20 Dec", "28 Dec – 3 Jan" */
@@ -91,7 +92,7 @@ function WeekPanel({ workouts }: { workouts: Workout[] }) {
   );
 }
 
-export function Feed({ workouts, onOpen, onQueue, plan, live, onOpenLive, onStartPlan, onUnqueue, onEditQueued }: Props) {
+export function Feed({ workouts, onOpen, onQueue, plan, live, onOpenLive, onStartPlan, onUnqueue, onEditQueued, showHints = true }: Props) {
   const [filter, setFilter] = useState<Category | "all">("all");
   const logged = loggedCategories(workouts);
   const active = filter !== "all" && !logged.includes(filter) ? "all" : filter;
@@ -113,7 +114,7 @@ export function Feed({ workouts, onOpen, onQueue, plan, live, onOpenLive, onStar
       {live && <LiveCard session={live} onOpen={onOpenLive} />}
       {workouts.length > 0 && <WeekPanel workouts={workouts} />}
       <NextWorkout plan={plan} live={!!live} onStart={onStartPlan} onRemove={onUnqueue} onUpdate={onEditQueued} />
-      <MuscleHints workouts={workouts} onStart={onQueue} />
+      {showHints && <MuscleHints workouts={workouts} onStart={onQueue} />}
       {logged.length > 1 && (
         <div className="filters" role="group" aria-label="Filter by type">
           {(["all", ...logged] as const).map((f) => (

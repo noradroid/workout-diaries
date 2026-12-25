@@ -18,6 +18,8 @@ import { ShareSheet } from "./components/ShareSheet";
 import { SharedWorkout } from "./components/SharedWorkout";
 import { SESSION_KEY, isLogged, loadSession, newSession, storeSession, toItems, toWorkout, type LiveSession, type Todo } from "./lib/session";
 import { profileOf, shareIdFrom, type Profile } from "./lib/share";
+import { readSettings, writeSettings, type Settings } from "./lib/settings";
+import { SettingsSheet } from "./components/SettingsSheet";
 
 type View = "diary" | "calendar" | "trends";
 const VIEWS: [View, string, string][] = [
@@ -63,8 +65,6 @@ function SupabaseApp() {
     })();
     return () => { live = false; data.subscription.unsubscribe(); };
   }, []);
-
-  useEffect(() => { if (session === null) local.markSignedOut(); }, [session]);
 
   if (session === undefined) return <div className="center muted">Loading</div>;
   if (session && !drafting) { // a sign-in from another tab waits for the draft, which then syncs too
@@ -134,6 +134,10 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
   const [plan, setPlan] = useState<PlanItem[]>([]);
   const [finishing, setFinishing] = useState(false); // the open draft is the workout in progress
   const [sharing, setSharing] = useState(false);
+  const [settings, setSettings] = useState<Settings>(readSettings);
+  const [showSettings, setShowSettings] = useState(false);
+  const closeSettings = useCallback(() => setShowSettings(false), []);
+  const changeSettings = (s: Settings) => { setSettings(s); writeSettings(s); };
   const closeShare = useCallback(() => setSharing(false), []);
   const { view, open } = route;
   useEffect(() => closeShare(), [open, closeShare]); // Back, or another workout
@@ -255,8 +259,11 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
       ) : <>
       <header className="top">
         <div className="brand">workout diaries</div>
-        {user && <button className="link" disabled={leaving} onClick={() => leave(user)}>{leaving ? "Signing out" : "Sign out"}</button>}
-        {guest && <button className="link" onClick={guest.onSignIn}>Sign in</button>}
+        <div className="top-actions">
+          <button className="link" onClick={() => setShowSettings(true)}>Settings</button>
+          {user && <button className="link" disabled={leaving} onClick={() => leave(user)}>{leaving ? "Signing out" : "Sign out"}</button>}
+          {guest && <button className="link" onClick={guest.onSignIn}>Sign in</button>}
+        </div>
       </header>
 
       {guest && (
@@ -272,11 +279,11 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
       <main>
         {loading ? <div className="empty small">Loading</div> : open ? (
           detail
-            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onStartLive={live ? undefined : (x) => startLive(x.activities.map((activity) => ({ activity: { ...activity, note: "" } })))} onShare={user || guest ? () => setSharing(true) : undefined} onStart={queue} plan={plan} />
+            ? <Detail w={detail} workouts={sorted} onBack={() => go(view)} onEdit={(w) => setDraft(toInput(w))} onRepeat={onRepeat} onDelete={onDelete} onStartLive={live ? undefined : (x) => startLive(x.activities.map((activity) => ({ activity: { ...activity, note: "" } })))} onShare={() => setSharing(true)} onStart={queue} plan={plan} />
             : <div className="empty"><b>Workout not found</b><button className="btn sm" onClick={() => go(view)}>Back</button></div>
         ) : (
           <>
-            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onQueue={queue} plan={queued} live={live} onOpenLive={openLive} onStartPlan={startPlan} onUnqueue={unqueue} onEditQueued={editQueued} />}
+            {view === "diary" && <Feed workouts={sorted} onOpen={openWorkout} onQueue={queue} plan={queued} live={live} onOpenLive={openLive} onStartPlan={startPlan} onUnqueue={unqueue} onEditQueued={editQueued} showHints={settings.staleHints} />}
             {view === "calendar" && <Calendar workouts={sorted} onOpen={openWorkout} selected={calSel} onSelect={setCalSel} onLogDay={(d) => setDraft(blankInput(d))} />}
             {view === "trends" && <Trends workouts={sorted} onStart={queue} plan={plan} />}
           </>
@@ -323,6 +330,7 @@ function Diary({ store, user, profile, guest, notice = "", onDrafting }: DiaryPr
         />
       )}
       {sharing && detail && <ShareSheet w={detail} profile={profile ?? null} onSignIn={guest?.onSignIn} onClose={closeShare} />}
+      {showSettings && <SettingsSheet settings={settings} onChange={changeSettings} onClose={closeSettings} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

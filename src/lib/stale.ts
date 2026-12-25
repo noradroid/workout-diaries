@@ -32,8 +32,17 @@ const LIBRARY: Record<string, string[]> = {
   Calves: ["Calf raise", "Single leg calf raise"],
 };
 
-/** Every exercise in the library, once: starter suggestions for people with little history. */
-export const STARTER_EXERCISES = [...new Set(Object.values(LIBRARY).flat())];
+// Machine, cable and barbell moves, so gym sessions can be logged with names the muscle rules know.
+// Offered when naming an exercise, never in the hints for muscles not trained lately: those stay doable at home.
+export const GYM_EXERCISES = [
+  "Barbell squat", "Leg press", "Leg extension", "Leg curl", "Romanian deadlift", "Hip thrust",
+  "Hip abduction machine", "Hip adduction machine", "Bench press", "Incline dumbbell press", "Pec deck",
+  "Lat pulldown", "Seated cable row", "Pull up", "Face pull", "Cable lateral raise", "Tricep pushdown",
+  "Preacher curl", "Cable crunch", "Hanging leg raise", "Seated calf raise",
+];
+
+/** Every exercise in the library, then the gym ones, once: starter suggestions for people with little history. */
+export const STARTER_EXERCISES = [...new Set([...Object.values(LIBRARY).flat(), ...GYM_EXERCISES])];
 
 export interface MuscleRecency { muscle: string; lastDate: string | null; days: number | null }
 

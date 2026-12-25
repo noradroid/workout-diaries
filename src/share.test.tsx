@@ -60,6 +60,17 @@ describe("sharing a workout", () => {
     expect(screen.getByText("Anonymous")).toBeInTheDocument();
   });
 
+  it("keeps the image panel's message when the link settings finish loading", async () => {
+    let loaded!: (s: Share | null) => void;
+    h.share.getShare.mockImplementation(() => new Promise((r) => { loaded = r; }));
+    const user = await openSheet();
+    await user.click(await button("Save image")); // jsdom has no canvas, so this fails with a message
+    const message = await screen.findByText(/Couldn't make the image/);
+    loaded(null);
+    await button("Create link and copy");
+    expect(message).toBeInTheDocument();
+  });
+
   it("shows an edited name, photo and notes when turned on", async () => {
     const user = await openSheet();
     await user.click(await screen.findByRole("switch", { name: "Show my name" }));

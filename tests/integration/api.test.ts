@@ -165,8 +165,7 @@ describe("a diary kept on the device", () => {
     expect((await api.listPlan()).map((p) => [p.id, p.activity.sets])).toEqual([[plan[0].id, 4]]);
 
     local.mirrorLocal(carol, await api.listWorkouts(), await api.listPlan());
-    local.markSignedOut();
-    expect(await syncLocal(carol.id)).toBe(0); // an untouched copy matches what the database returns: no questions
+    expect(await syncLocal(carol.id)).toBe(0); // an untouched copy: nothing to send, no questions
 
     local.mirrorLocal(carol, await api.listWorkouts(), await api.listPlan());
     await signIn(dave.email);

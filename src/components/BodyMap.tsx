@@ -34,11 +34,11 @@ const HALF: [number, number][] = [
   [39, 176], [39, 198], [43, 228], [39, 238], [52, 240], [53, 228], [54, 200], [55, 178], [58, 142], [60, 132],
 ];
 // HALF starts off the centre line (at the neck) and ends on it (at the crotch), so only the crotch point is shared.
-const OUTLINE = smooth([...HALF, ...mirrorPts(HALF).reverse().slice(1)]);
+export const OUTLINE = smooth([...HALF, ...mirrorPts(HALF).reverse().slice(1)]);
 
 // Shapes nearly tile the figure with small gaps, splitting large muscles into their visible heads.
 // Several shapes can belong to one muscle group; they all take that group's shade.
-const FRONT: Record<string, Shape[]> = {
+export const FRONT: Record<string, Shape[]> = {
   Traps: [{ p: [[53, 41], [54, 47], [47, 51], [42, 50.5], [47, 46.5]] }], // trapezius slope beside the neck
   "Front delts": [{ p: [[40, 51.8], [45.5, 53], [44.5, 61], [39.5, 68.5], [34, 70.5], [35.8, 60]] }],
   "Side delts": [{ p: [[38.2, 52], [34.2, 60], [32.4, 70.8], [29, 69], [27, 63.5], [30.5, 55.5]] }],
@@ -68,7 +68,7 @@ const FRONT: Record<string, Shape[]> = {
   ],
 };
 
-const BACK: Record<string, Shape[]> = {
+export const BACK: Record<string, Shape[]> = {
   // Traps: the diamond from the neck to mid-back; the rhomboids sit between it and the shoulder blades.
   Traps: [{ c: [[60, 40], [54, 44.5], [44, 50], [50, 53.5], [56, 57.5], [57.2, 66], [57.8, 77], [60, 85]] }],
   Rhomboids: [{ p: [[50.6, 58.5], [54.6, 60], [55.6, 66.5], [55.3, 74], [52.2, 71.5], [49.9, 64.5]] }],
@@ -92,6 +92,25 @@ const BACK: Record<string, Shape[]> = {
     { p: [[48.2, 181], [54, 184], [55, 196], [52.3, 214], [48.6, 206]] },
   ],
 };
+
+/** A shape as SVG path data, both sides where it is mirrored: for drawing the figures outside SVG (the share image). */
+export function shapePaths(s: Shape): string[] {
+  if ("c" in s) return [smooth([...s.c, ...mirrorPts(s.c).reverse().slice(1, -1)])];
+  if ("p" in s) return [smooth(s.p), smooth(mirrorPts(s.p))];
+  const [cx, cy, rx, ry, rot = 0] = s.e;
+  return [[cx, rot], [120 - cx, -rot]].map(([x, r]) => {
+    const a = (r * Math.PI) / 180, dx = rx * Math.cos(a), dy = rx * Math.sin(a);
+    return `M${x - dx},${cy - dy} A${rx},${ry} ${r} 1 0 ${x + dx},${cy + dy} A${rx},${ry} ${r} 1 0 ${x - dx},${cy - dy}Z`;
+  });
+}
+
+/** Shade per muscle, 0 to 1, as the figures show it: by sets against the most worked; runs and pilates faintly. */
+export function muscleLevels(load: { muscle: string; sets: number }[], alsoWorked: string[] = []) {
+  const max = Math.max(...load.map((l) => l.sets), 0);
+  const levels = new Map<string, number>(load.map((l) => [l.muscle, max ? l.sets / max : 0]));
+  for (const m of alsoWorked) if (!levels.has(m)) levels.set(m, 0.05);
+  return levels;
+}
 
 function shapeEl(s: Shape, key: string, fill: string, opacity: number, extra: Record<string, unknown> = {}): ReactNode[] {
   const common = { fill, fillOpacity: opacity, className: "bm-muscle", ...extra };
@@ -142,9 +161,7 @@ export function BodyMap({ load, alsoWorked = [], size = "md", selected, onSelect
   load: { muscle: string; sets: number }[]; alsoWorked?: string[]; size?: "sm" | "md";
   selected?: string | null; onSelect?: (muscle: string) => void; // when given, muscles can be tapped
 }) {
-  const max = Math.max(...load.map((l) => l.sets), 0);
-  const levels = new Map<string, number>(load.map((l) => [l.muscle, max ? l.sets / max : 0]));
-  for (const m of alsoWorked) if (!levels.has(m)) levels.set(m, 0.05);
+  const levels = muscleLevels(load, alsoWorked);
   const desc = load.map((l) => `${l.muscle} ${fmtNum(l.sets, 1)} sets`).join(", ") || "No muscle load";
   return (
     <div className={`bodymap ${size}`} title={desc}>
