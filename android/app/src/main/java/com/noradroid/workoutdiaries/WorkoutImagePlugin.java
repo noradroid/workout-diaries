@@ -1,17 +1,14 @@
 package com.noradroid.workoutdiaries;
 
 import android.Manifest;
-import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
-import android.content.Intent;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
-import androidx.core.content.FileProvider;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -25,8 +22,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 
 /**
- * Saves and shares the picture of a workout: a WebView can neither download files nor share them.
- * Both methods take `name` (a file name) and `data` (the PNG in base64). Called from src/lib/native.ts.
+ * Saves the picture of a workout: a WebView can't download files.
+ * It takes `name` (a file name) and `data` (the PNG in base64). Called from src/lib/native.ts.
  */
 @CapacitorPlugin(
     name = "WorkoutImage",
@@ -56,29 +53,6 @@ public class WorkoutImagePlugin extends Plugin {
     private void saveAllowed(PluginCall call) {
         if (getPermissionState("photos") == PermissionState.GRANTED) save(call);
         else call.reject("the app isn't allowed to save photos.");
-    }
-
-    /** Opens Android's share sheet. Resolves once it is open: Android doesn't tell whether anything was sent. */
-    @PluginMethod
-    public void share(PluginCall call) {
-        try {
-            File dir = new File(getContext().getCacheDir(), "shared");
-            dir.mkdirs();
-            File file = new File(dir, name(call));
-            try (OutputStream out = new FileOutputStream(file)) {
-                out.write(data(call));
-            }
-            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
-            Intent send = new Intent(Intent.ACTION_SEND)
-                .setType("image/png")
-                .putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            send.setClipData(ClipData.newRawUri(null, uri)); // lets the share sheet show a preview
-            getActivity().startActivity(Intent.createChooser(send, null));
-            call.resolve();
-        } catch (Exception e) {
-            call.reject(e.getMessage(), e);
-        }
     }
 
     private static String name(PluginCall call) {

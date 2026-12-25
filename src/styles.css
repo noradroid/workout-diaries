@@ -294,6 +294,7 @@ table.tv th { color: var(--text-3); font-weight: 600; }
 .share-lead { margin: 0 0 14px; color: var(--text-2); font-size: 15px; }
 .share-h { margin: 0 0 8px; font-size: 15px; }
 .share-img { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+.share-photo { display: block; max-width: 100%; max-height: 65dvh; margin: 0 auto; border: 1px solid var(--line); border-radius: 12px; }
 
 .person { display: flex; align-items: center; gap: 12px; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--surface-2); color: var(--text-2); font-weight: 700; font-size: 18px; }

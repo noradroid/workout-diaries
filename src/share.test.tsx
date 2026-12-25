@@ -13,12 +13,14 @@ const h = vi.hoisted(() => ({
   session: null as unknown,
   getSession: vi.fn(),
   api: { listWorkouts: vi.fn(), listPlan: vi.fn(), saveWorkout: vi.fn(), deleteWorkout: vi.fn(), addToPlan: vi.fn(), updatePlanItem: vi.fn(), removeFromPlan: vi.fn(), savePlanItems: vi.fn(), fromRow: vi.fn() },
+  workoutImage: vi.fn(),
   share: { getShare: vi.fn(), saveShare: vi.fn(), stopSharing: vi.fn(), getSharedWorkout: vi.fn() },
 }));
 vi.mock("./lib/supabase", () => ({
   supabase: { auth: { getSession: h.getSession, onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }) } },
 }));
 vi.mock("./lib/api", () => h.api);
+vi.mock("./components/shareImage", () => ({ workoutImage: h.workoutImage })); // jsdom has no canvas
 vi.mock("./lib/share", async (orig) => ({ ...(await orig<typeof import("./lib/share")>()), ...h.share }));
 
 import App from "./App";
@@ -63,12 +65,32 @@ describe("sharing a workout", () => {
   it("keeps the image panel's message when the link settings finish loading", async () => {
     let loaded!: (s: Share | null) => void;
     h.share.getShare.mockImplementation(() => new Promise((r) => { loaded = r; }));
+    h.workoutImage.mockRejectedValueOnce(new Error("no canvas"));
     const user = await openSheet();
-    await user.click(await button("Save image")); // jsdom has no canvas, so this fails with a message
-    const message = await screen.findByText(/Couldn't make the image/);
+    await user.click(await button("Share photo"));
+    const message = await screen.findByText(/Couldn't make the photo/);
     loaded(null);
     await button("Create link and copy");
     expect(message).toBeInTheDocument();
+  });
+
+  it("shows the photo before saving it, and Escape closes only the photo", async () => {
+    h.workoutImage.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    let saved = "";
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved = this.download; });
+    const user = await openSheet();
+    await user.click(await button("Share photo"));
+    expect(await screen.findByRole("img", { name: "This workout as a photo" })).toHaveAttribute("src", "blob:photo");
+    expect(saved).toBe("");
+    await user.click(await button("Save photo"));
+    expect(saved).toBe(`workout-${w.date}.png`);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Workout photo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Share workout" })).toBeInTheDocument();
+    expect(await button("Share photo")).toHaveFocus();
+    click.mockRestore();
   });
 
   it("shows an edited name, photo and notes when turned on", async () => {

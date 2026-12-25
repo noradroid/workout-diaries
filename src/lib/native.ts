@@ -70,7 +70,7 @@ async function keepDiary() {
 
 interface Picture { name: string; data: string } // data: base64
 /** android/app/src/main/java/com/noradroid/workoutdiaries/WorkoutImagePlugin.java */
-const WorkoutImage = registerPlugin<{ save(p: Picture): Promise<void>; share(p: Picture): Promise<void> }>("WorkoutImage");
+const WorkoutImage = registerPlugin<{ save(p: Picture): Promise<void> }>("WorkoutImage");
 
 const picture = (f: File) => new Promise<Picture>((ok, fail) => {
   const r = new FileReader();
@@ -78,9 +78,8 @@ const picture = (f: File) => new Promise<Picture>((ok, fail) => {
   r.onerror = () => fail(r.error);
   r.readAsDataURL(f);
 });
-/** The WebView can't download or share files, so the app does it. */
+/** The WebView can't download files, so the app does it. */
 export const saveImage = async (f: File) => WorkoutImage.save(await picture(f));
-export const shareImage = async (f: File) => WorkoutImage.share(await picture(f));
 
 /** Call before the first render. */
 export async function initNative() {

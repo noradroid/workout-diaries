@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Workout } from "../lib/types";
 import { getShare, NAME_MAX, saveShare, shareUrl, stopSharing, type Profile, type Share } from "../lib/share";
 import { NATIVE } from "../lib/backend";
 import { Person } from "./Person";
-import { headline } from "../lib/summary";
 import { workoutImage } from "./shareImage";
 
 interface Props {
@@ -159,60 +159,80 @@ function Switch({ label, hint, on, onChange }: { label: string; hint: string; on
   );
 }
 
-/** Android app only. Not inside a try, where the bundler would keep the import in the web build. */
-async function inApp(method: "saveImage" | "shareImage", f: File) {
-  if (NATIVE) await (await import("../lib/native"))[method](f);
-}
-
-/** The workout as a picture, made only when asked for: shared straight to an app where the device can, else saved. */
+/** Makes the workout's picture when asked for, and opens it in a dialog that saves it. */
 function ImagePanel({ w }: { w: Workout }) {
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const made = useRef<{ w: Workout; file: File } | null>(null); // kept so a second tap shares at once
-  const canShare = NATIVE || !!navigator.canShare?.({ files: [new File([], "x.png", { type: "image/png" })] });
+  const [err, setErr] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => { setPhoto(null); opener.current?.focus(); }, []);
 
-  const file = async () => {
-    if (made.current?.w === w) return made.current.file;
-    const f = new File([await workoutImage(w)], `workout-${w.date}.png`, { type: "image/png" });
-    made.current = { w, file: f };
-    return f;
+  const open = async () => {
+    setBusy(true); setErr("");
+    try { setPhoto(new File([await workoutImage(w)], `workout-${w.date}.png`, { type: "image/png" })); }
+    catch (e) { setErr(`Couldn't make the photo: ${(e as Error).message}`); }
+    finally { setBusy(false); }
   };
-  const run = async (fn: (f: File) => Promise<void>) => {
-    setBusy(true); setMsg("");
-    try { await fn(await file()); } catch (e) { setMsg(`Couldn't make the image: ${(e as Error).message}`); } finally { setBusy(false); }
-  };
-  const save = () => run(async (f) => {
-    if (NATIVE) {
-      try { await inApp("saveImage", f); setMsg("Saved to your photos."); }
-      catch (e) { setMsg(`Couldn't save the image: ${(e as Error).message}`); }
-      return;
-    }
-    const url = URL.createObjectURL(f);
-    const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  });
-  const share = () => run(async (f) => {
-    try {
-      if (NATIVE) await inApp("shareImage", f);
-      else await navigator.share({ files: [f], title: headline(w) });
-    }
-    catch (e) {
-      const name = (e as Error).name;
-      // Some browsers allow sharing only straight after a tap, and making the image took a moment.
-      if (name === "NotAllowedError") setMsg("The image is ready. Tap Share image again.");
-      else if (name !== "AbortError") setMsg("Sharing didn't work here. Save the image and share it from your photos.");
-    }
-  });
 
   return (
-    <section className="share-img" aria-label="Share as image">
-      <h3 className="share-h">Image</h3>
-      <div className="row">
-        {canShare && <button className="btn primary" disabled={busy} onClick={share}>Share image</button>}
-        <button className={`btn${canShare ? "" : " primary"}`} disabled={busy} onClick={save}>Save image</button>
-      </div>
-      <div className="hint" role="status">{busy ? "Making the image" : msg || "A picture of this workout with its muscles. Notes aren't included."}</div>
+    <section className="share-img" aria-label="Share as photo">
+      <h3 className="share-h">Photo</h3>
+      <button ref={opener} className="btn primary big" disabled={busy} onClick={open}>Share photo</button>
+      <div className="hint" role="status">{busy ? "Making the photo" : err || "A picture of this workout with its muscles. Notes aren't included."}</div>
+      {photo && createPortal(<PhotoDialog file={photo} onClose={close} />, document.body)}
     </section>
   );
+}
+
+function PhotoDialog({ file, onClose }: { file: File; onClose: () => void }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => dialog.current?.focus(), []);
+  useEffect(() => {
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  useEffect(() => {
+    // On window, ahead of the share sheet's own listener on document: Escape closes only this dialog.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  const save = async () => {
+    setBusy(true); setMsg("");
+    try { await savePhoto(file); if (NATIVE) setMsg("Saved to your photos."); }
+    catch (e) { setMsg(`Couldn't save the photo: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="scrim">
+      <div className="sheet share" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Workout photo">
+        <div className="sheet-head">
+          <button className="btn ghost" onClick={onClose}>Close</button>
+          <h2>Workout photo</h2>
+          <span />
+        </div>
+        <div className="sheet-body">{url && <img className="share-photo" src={url} alt="This workout as a photo" />}</div>
+        <div className="sheet-foot">
+          <button className="btn primary big" disabled={busy} onClick={save}>Save photo</button>
+          <div className="hint" role="status">{msg}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** To the phone's photos in the Android app, else as a download. */
+async function savePhoto(f: File) {
+  if (NATIVE) return (await import("../lib/native")).saveImage(f);
+  const url = URL.createObjectURL(f);
+  const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
